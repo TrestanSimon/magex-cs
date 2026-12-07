@@ -123,3 +123,12 @@ def test_outer_field_is_nearly_uniform(dipole_case):
     br = np.abs(out.bg.value[..., -1, 2])
     away = np.abs(cos_psi[..., -1]) > 0.03
     assert br[away].max() / br[away].min() < 1.08
+
+
+def test_current_sheet_in_dipole_equator():
+    out = scs.scs(scs.Input(dipole_map(0), NR, R_CUSP, R_OUTER))
+    for r in (3, 10, 20) * u.R_sun:
+        sheets = out.current_sheet(r)
+        assert len(sheets) == 1
+        assert np.abs(sheets[0].lat.to_value(u.deg)).max() < 1.3
+        # I.e., within one cell of the equator
