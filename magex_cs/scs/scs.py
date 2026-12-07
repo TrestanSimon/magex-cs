@@ -14,6 +14,17 @@ _BR_FLOOR = 0.05
 
 
 def scs(input):
+    r"""
+    Compute a Schatten current sheet (SCS) model.
+
+    Parameters
+    ----------
+    input : magex_cs.scs.Input
+
+    Returns
+    -------
+    magex_cs.scs.Output
+    """
     grid = input.grid
     br_cusp = np.asarray(input.br, dtype=float)
     unit = input.map.unit
@@ -71,6 +82,14 @@ def _to_phi_s(v):
 
 
 def _trace_footpoints(b, grid):
+    r"""
+    Map every grid point back to the cusp surface along ``b``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Footpoint unit vectors, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+    """
     n, th_hat, ph_hat = _unit_vectors(grid)
     pts = (grid.pg, grid.sg)
     dr = grid.dr
