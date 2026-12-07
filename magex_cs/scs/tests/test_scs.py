@@ -3,12 +3,14 @@ import pytest
 from sunkit_magex import pfss
 
 import astropy.units as u
+from astropy.coordinates import SkyCoord
 from astropy.time import Time
 
 import sunpy.map
 
 from magex_cs import scs
 from magex_cs.scs import analytic
+from magex_cs.tracing import PythonTracer, ShellPerformanceTracer
 
 R_CUSP = 2.5
 R_OUTER = 21.5
@@ -132,3 +134,59 @@ def test_current_sheet_in_dipole_equator():
         assert len(sheets) == 1
         assert np.abs(sheets[0].lat.to_value(u.deg)).max() < 1.3
         # I.e., within one cell of the equator
+
+
+@pytest.fixture(scope='module')
+def pfss_scs():
+    phi, s = cell_centers(NPHI, NS)
+    S, _ = np.meshgrid(s, phi, indexing='ij')
+    header = pfss.utils.carr_cea_wcs_header(Time('2020-01-01'), (NPHI, NS))
+    pfss_out = pfss.pfss(pfss.Input(sunpy.map.Map((2 * S, header)), 30, R_CUSP))
+    return pfss_out, scs.scs(scs.Input.from_pfss(pfss_out, NR, R_OUTER))
+
+
+def test_from_pfss(pfss_scs):
+    pfss_out, out = pfss_scs
+    assert out.grid.r_inner == pfss_out.grid.rss
+    np.testing.assert_allclose(
+        out.br_map(R_CUSP * u.R_sun).data,
+        pfss_out.source_surface_br.data,
+        atol=0.03 * np.abs(pfss_out.source_surface_br.data.max())
+    )
+
+
+@pytest.mark.parametrize('tracer', [ShellPerformanceTracer(), PythonTracer()], ids=['performance', 'python'])
+def test_tracing(pfss_scs, tracer):
+    _, out = pfss_scs
+    lat = [60, 20, -20, -60] * u.deg
+    seeds = SkyCoord([30] * 4 * u.deg, lat, 1.01 * R_CUSP * u.R_sun, frame=out.coordinate_frame)
+    flines = out.trace(tracer, seeds)
+    for fl, seed_lat in zip(flines, lat):
+        r = fl.coords.radius.to_value(u.R_sun)
+        assert fl.is_open
+        assert fl.polarity == np.sign(seed_lat.value)
+        assert r.max() > 0.95 * R_OUTER
+        assert r.min() <= 1.01 * R_CUSP + 1e-9
+        # Dipole field lines stay in their own hemisphere:
+        assert np.all(np.sign(fl.coords.lat.value) == np.sign(seed_lat.value))
+
+
+def test_get_bvec_and_footpoints(pfss_scs):
+    _, out = pfss_scs
+    c = SkyCoord([30] * u.deg, [10] * u.deg, [5] * u.R_sun, frame=out.coordinate_frame)
+    b = out.get_bvec(c)
+    assert b.shape == (1, 3)
+    assert b[0, 0] > 0
+
+    feet = out.footpoints
+    assert feet.shape == out.bg.shape[:3]
+    np.testing.assert_allclose(feet.radius.to_value(u.R_sun), R_CUSP)
+    # Footpoints of the bottom layer match with grid points:
+    np.testing.assert_allclose(
+        np.sin(feet[:, 1:-1, 0].lat.to_value(u.rad)),
+        np.broadcast_to(out.grid.sg[1:-1], feet[:, 1:-1, 0].shape),
+        atol=1e-12
+    )
+    # Dipole field lines bend toward the equator:
+    j = np.searchsorted(out.grid.sg, np.sin(np.deg2rad(20)))
+    assert feet[0, j, -1].lat > np.arcsin(out.grid.sg[j]) * u.rad
