@@ -7,7 +7,7 @@ repos:
         args: ["--fix", "--show-fixes"]
         types: [python]
         # Define here once and then reference using YAML anchor
-        exclude: &exclude_dirs ^magex_cs/(data|extern)/
+        exclude: &exclude_dirs ^(magex_cs/(data|extern)|licenses)/
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
