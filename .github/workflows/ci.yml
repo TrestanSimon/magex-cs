@@ -37,7 +37,7 @@ jobs:
       id-token: write
     with:
       submodules: false
-      coverage: codecov-oidc
+      # coverage: codecov-oidc
       toxdeps: tox-pypi-filter
       envs: |
         - linux: py313
@@ -63,7 +63,7 @@ jobs:
       id-token: write
     with:
       submodules: false
-      coverage: codecov-oidc
+      # coverage: codecov-oidc
       toxdeps: tox-pypi-filter
       posargs: -n auto
       envs: |
