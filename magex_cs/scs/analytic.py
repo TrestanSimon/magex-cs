@@ -5,6 +5,9 @@ __all__ = ["abs_cos_coefficients", "unsigned_dipole_field", "dipole_scs_field"]
 
 
 def abs_cos_coefficients(lmax):
+    r"""
+    Legendre coefficients :math:`a_l` of :math:`|x|` on :math:`[-1, 1]`, for :math:`l = 0 \dots l_{max}`.
+    """
     nodes, weights = legendre.leggauss(lmax // 2 + 2)
     x = 0.5 * (nodes + 1)
     w = 0.5 * weights
@@ -17,6 +20,26 @@ def abs_cos_coefficients(lmax):
 
 
 def unsigned_dipole_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120):
+    r"""
+    Potential field of :math:`B_0|\cos\psi|` on the cusp surface.
+
+    Parameters
+    ----------
+    r : array-like
+        Radius, in the same units of ``r_cusp`` and ``r_outer``.
+    psi : array-like
+        Angle from the dipole axis, in radians.
+    r_cusp : float
+    r_outer : float
+    b0 : float
+    lmax : int
+        Highest Legendre degree kept.
+
+    Returns
+    -------
+    br : numpy.ndarray
+    bpsi : numpy.ndarray
+    """
     x = np.asarray(r, dtype=float) / r_cusp
     R = r_outer / r_cusp
     mu = np.cos(psi)
@@ -42,6 +65,14 @@ def unsigned_dipole_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120):
 
 
 def dipole_scs_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120):
+    r"""
+    SCS field for the cusp surface field :math:`B_0\cos\psi`.
+
+    Returns
+    -------
+    br : numpy.ndarray
+    bpsi : numpy.ndarray
+    """
     br, bpsi = unsigned_dipole_field(r, psi, r_cusp, r_outer, b0, lmax)
     sign = np.where(np.cos(psi) >= 0, 1.0, -1.0)
     return sign * br, sign * bpsi
