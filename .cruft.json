@@ -1,0 +1,44 @@
+{
+  "template": "https://github.com/sunpy/package-template",
+  "commit": "e4d8810da99a6dfceaabaa620c58fee31e2152ab",
+  "checkout": null,
+  "context": {
+    "cookiecutter": {
+      "package_name": "magex-cs",
+      "module_name": "magex_cs",
+      "short_description": "Magnetic field extrapolations with current sheets",
+      "author_name": "Trestan Simon",
+      "author_email": "trestansimon@proton.me",
+      "project_url": "",
+      "github_repo": "TrestanSimon/magex-cs",
+      "sourcecode_url": "https://github.com/TrestanSimon/magex-cs",
+      "download_url": "https://pypi.org/project/magex-cs",
+      "documentation_url": "",
+      "changelog_url": "",
+      "issue_tracker_url": "https://github.com/TrestanSimon/magex-cs/issues/",
+      "license": "GNU GPL v3+",
+      "supported_python_versions": "3.12, 3.13, 3.14",
+      "use_compiled_extensions": "n",
+      "enable_dynamic_dev_versions": "n",
+      "include_example_code": "n",
+      "include_cruft_update_github_workflow": "y",
+      "use_pat_in_cruft_update_workflow": "y",
+      "use_extended_ruff_linting": "n",
+      "matrix_room_id": "",
+      "extra_ci_jobs": "",
+      "use_sunpy_pr_template": "n",
+      "oldestdeps_uv_resolution": "lowest-direct",
+      "_sphinx_theme": "sunpy",
+      "_parent_project": "",
+      "_install_requires": "",
+      "_copy_without_render": [
+        "docs/_templates",
+        "docs/_static",
+        ".github/workflows/zizmor.yml"
+      ],
+      "_template": "https://github.com/sunpy/package-template",
+      "_commit": "e4d8810da99a6dfceaabaa620c58fee31e2152ab"
+    }
+  },
+  "directory": null
+}
