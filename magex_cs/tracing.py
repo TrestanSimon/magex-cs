@@ -1,3 +1,8 @@
+"""
+Field line tracers for shell domains.
+
+`sunkit_magex.pfss.tracing.PythonTracer` works unchanged.
+"""
 import warnings
 
 import numpy as np
@@ -12,6 +17,11 @@ __all__ = ["ShellPerformanceTracer", "PythonTracer"]
 
 
 class ShellPerformanceTracer(PerformanceTracer):
+    """
+    `~sunkit_magex.pfss.tracing.PerformanceTracer` for an output defined on a `~magex_cs.grid.ShellGrid`.
+
+    Takes the same arguments as the parent class.
+    """
     @staticmethod
     def vector_grid(output):
         """
