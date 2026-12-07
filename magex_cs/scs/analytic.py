@@ -1,3 +1,8 @@
+r"""
+Analytic SCS solution for a dipole-like cusp surface field.
+
+Used to test `magex_cs.scs.scs`.
+"""
 import numpy as np
 from numpy.polynomial import legendre
 
