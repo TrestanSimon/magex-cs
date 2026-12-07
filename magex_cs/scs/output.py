@@ -12,6 +12,24 @@ _MAG_CMAP = 'RdBu'
 
 
 class Output(_pfss.Output):
+    r"""
+    Output of the Schatten current sheet (SCS) model.
+
+    Subclasses `sunkit_magex.pfss.Output`.
+
+    Parameters
+    ----------
+    b : numpy.ndarray
+        Signed field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+    b_unsigned : numpy.ndarray
+        The potential field of :math:`|B_r|` (before polarity is restored).
+    footpoints : numpy.ndarray
+        Unit vectors of each grid point's footpoint on the cusp surface, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+    grid : magex_cs.grid.ShellGrid
+    input_map : sunpy.map.GenericMap
+        Cusp surface radial field.
+    unit : astropy.units.Unit, optional
+    """
     def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None):
         super().__init__(None, None, None, grid, input_map)
         self._b = b
@@ -46,7 +64,7 @@ class Output(_pfss.Output):
 
     def _corner_to_center_map(self, grid_values, name):
         """
-        Average a grid-point array to cell centers and wrap it in a map with the same WCS as the input
+        Average a ``(nphi + 1, ns + 1)`` grid-point array to cell centers and wrap it in a map with the same WCS as the input.
         """
         v = 0.25 * (grid_values[:-1, :-1] + grid_values[1:, :-1] + grid_values[:-1, 1:] + grid_values[1:, 1:])
         m = sunpy.map.Map((v.T, self.input_map.wcs))
@@ -73,10 +91,20 @@ class Output(_pfss.Output):
 
     @property
     def source_surface_br(self):
+        """
+        Radial field on the outer boundary of the SCS domain.
+        """
         return self._corner_to_center_map(self._b[:, :, -1, 2], 'SCS Br at outer boundary')
 
     @u.quantity_input
     def current_sheet(self, radius: u.R_sun):
+        """
+        Coordinates of the heliospheric current sheet at ``radius``.
+
+        Returns
+        -------
+        list of astropy.coordinates.SkyCoord
+        """
         from skimage import measure
         m = self.br_map(radius)
         contours = measure.find_contours(m.data, 0)
@@ -85,7 +113,11 @@ class Output(_pfss.Output):
     @property
     def footpoints(self):
         """
-        Footpoint of every grid point on the cusp surface
+        Footpoint of every grid point on the cusp surface, as a `~astropy.coordinates.SkyCoord` of shape ``(nphi + 1, ns + 1, nr + 1)``.
+
+        Returns
+        -------
+        astropy.coordinates.SkyCoord
         """
         f = self._footpoints
         phi = np.arctan2(f[..., 1], f[..., 0]) * u.rad
