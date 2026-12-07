@@ -21,7 +21,9 @@ classifiers = [
 authors = [
   { name = "Trestan Simon", email = "trestansimon@proton.me" },
 ]
-dependencies = []
+dependencies = [
+  "sunkit-magex",
+]
 dynamic = ["version"]
 
 [project.optional-dependencies]
@@ -40,7 +42,7 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://sunpy.org"
+Homepage = "https://github.com/TrestanSimon/magex-cs"
 "Source Code" = "https://github.com/TrestanSimon/magex-cs"
 Download = "https://pypi.org/project/magex-cs"
 "Issue Tracker" = "https://github.com/TrestanSimon/magex-cs/issues/"
