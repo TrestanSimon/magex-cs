@@ -22,7 +22,7 @@ authors = [
   { name = "Trestan Simon", email = "trestansimon@proton.me" },
 ]
 dependencies = [
-  "streamtracer>=2.2.0",
+  "sunkit-magex>=1.1",
 ]
 dynamic = ["version"]
 
