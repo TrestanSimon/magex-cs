@@ -7,7 +7,7 @@ __all__ = ["Input"]
 
 
 class Input:
-    """
+    r"""
     Input to the open-boundary potential field model.
 
     Parameters
