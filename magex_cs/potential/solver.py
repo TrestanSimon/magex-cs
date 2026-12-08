@@ -1,0 +1,95 @@
+import warnings
+
+import numpy as np
+from sunkit_magex import pfss as _pfss
+
+import sunpy.map
+
+from ._decaying import decaying_pfss
+
+__all__ = ["shell_field", "resample_layers"]
+
+MIN_LAYERS = 20
+
+
+class _Overflow(RuntimeError):
+    pass
+
+
+def _solve(bmap, nr, rss, outer='radial'):
+    inp = _pfss.Input(bmap, nr, rss)
+    out = decaying_pfss(inp) if outer == 'infinity' else _pfss.pfss(inp)
+    if not np.all(np.isfinite(out.bc[0])):
+        raise _Overflow(f"sunkit_magex.pfss.pfss overflowed with nr={nr}, rss={rss:.3g}")
+    return out
+
+
+def eta(r, a):
+    return (1 + a / r) ** 2
+
+
+def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=2):
+    r"""
+    Solve for the Bogdan & Low field in the shell :math:`r_{in} \le r \le r_{out}`.
+    """
+    if outer not in ('radial', 'infinity'):
+        raise ValueError("outer must be 'radial' or 'infinity'")
+    target_rg = np.asarray(target_rg, dtype=float)
+    x_in, x_out = r_in + a, r_out + a
+    bx_in = np.asarray(br_inner, dtype=float) / eta(r_in, a)
+    mono = bx_in.mean() if monopole else 0.0
+
+    n_target = len(target_rg) - 1
+    exact = (
+        (a == 0)
+        and (outer == 'radial')
+        and (n_target > 0)
+        and np.allclose(target_rg, np.linspace(np.log(r_in), np.log(r_out), n_target + 1))
+    )
+    ln_x = np.log(x_out / x_in)
+    if exact:
+        nr_x = n_target
+    else:
+        # Match the output's radial spacing (in ln r) and oversample
+        d_rho = (np.log(r_out) - np.log(r_in)) / max(n_target, 1)
+        nr_x = max(int(np.ceil(oversample * ln_x / d_rho)), 2)
+    bmap = sunpy.map.Map(bx_in - mono, meta)
+
+    while True:
+        dx = ln_x / nr_x
+        try:
+            shell = _solve(bmap, nr_x, np.exp(ln_x), outer)
+            break
+        except _Overflow:
+            if int(nr_x * 0.75) < MIN_LAYERS:
+                raise ValueError(f"sunkit_magex.pfss.pfss overflows with {nr_x} radial layers on this map.")
+            nr_x = int(nr_x * 0.75)
+            exact = False
+            warnings.warn(f"Solved on {nr_x} layers and interpolated to the requested ones.")
+
+    unit = shell.bunit
+    bt = np.array(shell.bg.to_value(unit), dtype=float)
+    br_out_c = np.array(shell.bc[0][:, :, nr_x].to_value(unit), dtype=float).T
+
+    xg = x_in * np.exp(dx * np.arange(nr_x + 1))
+    bt[..., 2] += mono * (x_in / xg) ** 2
+    br_out_c += mono * (x_in / x_out) ** 2
+
+    scale = xg / (xg - a)
+    bt[..., :2] *= scale[:, None]
+    bt[..., 2] *= scale ** 2
+    br_out_c *= (x_out / r_out) ** 2
+
+    if exact:
+        return bt, br_out_c
+    return resample_layers(bt, np.log(xg), np.log(np.exp(target_rg) + a)), br_out_c
+
+
+def resample_layers(b, src, dst):
+    """
+    Linearly interpolate ``b`` from coordinates ``src`` to ``dst``.
+    """
+    dst = np.clip(dst, src[0], src[-1])
+    k = np.clip(np.searchsorted(src, dst) - 1, 0, len(src) - 2)
+    w = (dst - src[k]) / (src[k + 1] - src[k])
+    return (b[:, :, k] * (1 - w)[None, None, :, None] + b[:, :, k + 1] * w[None, None, :, None])
