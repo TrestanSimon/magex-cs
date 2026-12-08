@@ -1,0 +1,153 @@
+import numpy as np
+from sunkit_magex import pfss as _pfss
+
+import astropy.units as u
+from astropy.coordinates import SkyCoord
+
+import sunpy.map
+
+__all__ = ["Output"]
+
+_MAG_CMAP = 'RdBu'
+
+
+class Output(_pfss.Output):
+    r"""
+    Output of the Schatten current sheet (SCS) model.
+
+    Subclasses `sunkit_magex.pfss.Output`.
+
+    Parameters
+    ----------
+    b : numpy.ndarray
+        Signed field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+    b_unsigned : numpy.ndarray
+        The potential field of :math:`|B_r|` (before polarity is restored).
+    footpoints : numpy.ndarray
+        Unit vectors of each grid point's footpoint on the cusp surface, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+    grid : magex_cs.grid.ShellGrid
+    input_map : sunpy.map.GenericMap
+        Cusp surface radial field.
+    unit : astropy.units.Unit, optional
+    """
+    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None):
+        super().__init__(None, None, None, grid, input_map)
+        self._b = b
+        self._b_unsigned = b_unsigned
+        self._footpoints = footpoints
+        self._unit = unit
+
+    @property
+    def bunit(self):
+        unit = self._unit if self._unit is not None else self.input_map.unit
+        return u.dimensionless_unscaled if unit is None else unit
+
+    @property
+    def bg(self):
+        out = self._b.view()
+        out.flags.writeable = False
+        return out * self.bunit
+
+    @property
+    def bg_unsigned(self):
+        out = self._b_unsigned.view()
+        out.flags.writeable = False
+        return out * self.bunit
+
+    @property
+    def _modbg(self):
+        return np.linalg.norm(self.bg, axis=-1)
+
+    @property
+    def bc(self):
+        raise NotImplementedError("The SCS field is only defined on grid points.")
+
+    def _corner_to_center_map(self, grid_values, name):
+        """
+        Average a ``(nphi + 1, ns + 1)`` grid-point array to cell centers and wrap it in a map with the same WCS as the input.
+        """
+        v = 0.25 * (grid_values[:-1, :-1] + grid_values[1:, :-1] + grid_values[:-1, 1:] + grid_values[1:, 1:])
+        m = sunpy.map.Map((v.T, self.input_map.wcs))
+        if 'bunit' in self.input_map.meta:
+            m.meta['bunit'] = self.input_map.meta['bunit']
+        m.meta['content'] = name
+        vlim = np.nanmax(np.abs(v))
+        m.plot_settings.update(cmap=_MAG_CMAP, vmin=-vlim, vmax=vlim)
+        return m
+
+    @u.quantity_input
+    def br_map(self, radius: u.R_sun):
+        """
+        Radial field at ``radius`` as a map with the input's WCS
+        """
+        rho = np.log(radius.to_value(u.R_sun))
+        rg = self.grid.rg
+        if not rg[0] <= rho <= rg[-1]:
+            raise ValueError(f"radius must be within [{self.grid.r_inner}, {self.grid.r_outer}] R_sun")
+        k = min(int((rho - rg[0]) / self.grid.dr), self.grid.nr - 1)
+        w = (rho - rg[k]) / self.grid.dr
+        br = (1 - w) * self._b[:, :, k, 2] + w * self._b[:, :, k + 1, 2]
+        return self._corner_to_center_map(br, f'SCS Br at {radius:.2f}')
+
+    @property
+    def source_surface_br(self):
+        """
+        Radial field on the outer boundary of the SCS domain.
+        """
+        return self._corner_to_center_map(self._b[:, :, -1, 2], 'SCS Br at outer boundary')
+
+    @u.quantity_input
+    def current_sheet(self, radius: u.R_sun):
+        """
+        Coordinates of the heliospheric current sheet at ``radius``.
+
+        Returns
+        -------
+        list of astropy.coordinates.SkyCoord
+        """
+        from skimage import measure
+        m = self.br_map(radius)
+        contours = measure.find_contours(m.data, 0)
+        return [m.wcs.pixel_to_world(c[:, 1], c[:, 0]) for c in contours]
+
+    @property
+    def footpoints(self):
+        """
+        Footpoint of every grid point on the cusp surface, as a `~astropy.coordinates.SkyCoord` of shape ``(nphi + 1, ns + 1, nr + 1)``.
+
+        Returns
+        -------
+        astropy.coordinates.SkyCoord
+        """
+        f = self._footpoints
+        phi = np.arctan2(f[..., 1], f[..., 0]) * u.rad
+        lat = np.arcsin(np.clip(f[..., 2], -1, 1)) * u.rad
+        lon = phi + self._lon0 + 180 * u.deg
+        return SkyCoord(lon, lat, self.grid.r_inner * u.R_sun, frame=self.coordinate_frame)
+
+    def _bTrace(self, t, coord, direction):
+        x, y, z = coord
+        rho, s, phi = _pfss.coords.cart2strum(x, y, z)
+        if (rho < self.grid.rho_inner) or (rho > self.grid.rho_outer):
+            return np.array([0, 0, 0])
+        b1 = self._brgi(np.stack((phi, s, rho)))[0]
+        return direction * b1 / np.linalg.norm(b1)
+
+    def _integrate_one_way(self, dt, start_point, rtol, atol):
+        import scipy.integrate
+
+        direction = np.sign(dt)
+
+        def finish_integration(t, coord):
+            r = np.linalg.norm(coord)
+            return (r - self.grid.r_inner) * (r - self.grid.r_outer)
+        finish_integration.terminal = True
+
+        def fun(t, y):
+            return self._bTrace(t, y, direction)
+
+        res = scipy.integrate.solve_ivp(
+            fun, (0, 1e4), start_point,
+            method='RK23', rtol=rtol, atol=atol, events=finish_integration
+        )
+        return res.y

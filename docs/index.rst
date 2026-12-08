@@ -10,6 +10,12 @@ This is the documentation for magex-cs.
 
    whatsnew/index
 
+.. automodapi:: magex_cs.scs
+
+.. automodapi:: magex_cs.grid
+
+.. automodapi:: magex_cs.tracing
+
 Indices and tables
 ==================
 
