@@ -23,6 +23,7 @@ authors = [
 ]
 dependencies = [
   "sunkit-magex",
+  "streamtracer>=2.2.0",
 ]
 dynamic = ["version"]
 
