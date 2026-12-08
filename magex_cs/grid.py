@@ -28,6 +28,8 @@ class ShellGrid(Grid):
     """
 
     def __init__(self, ns, nphi, nr, r_inner, r_outer):
+        if not (0 < r_inner < r_outer):
+            raise ValueError(f"Need 0 < r_inner < r_outer, got r_inner={r_inner}, r_outer={r_outer}.")
         super().__init__(ns, nphi, nr, r_outer)
         self.r_inner = float(r_inner)
         self.r_outer = float(r_outer)
