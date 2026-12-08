@@ -1,7 +1,7 @@
 import numpy as np
 
 from magex_cs.potential.output import Output
-from magex_cs.potential.solver import shell_field
+from magex_cs.shell.solver import shell_field
 
 __all__ = ["potential"]
 
