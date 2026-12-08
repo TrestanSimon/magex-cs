@@ -1,7 +1,9 @@
+from magex_cs.output import ShellOutput
+
 __all__ = ["Output"]
 
 
-class Output:
+class Output(ShellOutput):
     """
     Output of the open-boundary potential field model.
 
@@ -14,3 +16,13 @@ class Output:
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
     """
+    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None):
+        super().__init__(b, b_unsigned, footpoints, grid, input_map, unit)
+
+    @property
+    def bg_unsigned(self):
+        raise NotImplementedError("A potential field has no reoriented (unsigned) field.")
+
+    @property
+    def footpoints(self):
+        raise NotImplementedError("Footpoints are only defined above the cusp surface.")
