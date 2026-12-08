@@ -69,20 +69,25 @@ def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', mo
 
     unit = shell.bunit
     bt = np.array(shell.bg.to_value(unit), dtype=float)
-    br_out_c = np.array(shell.bc[0][:, :, nr_x].to_value(unit), dtype=float).T
+    br_c = np.array(shell.bc[0].to_value(unit), dtype=float)[..., np.newaxis]
 
     xg = x_in * np.exp(dx * np.arange(nr_x + 1))
     bt[..., 2] += mono * (x_in / xg) ** 2
-    br_out_c += mono * (x_in / x_out) ** 2
+    br_c[..., 0] += mono * (x_in / xg) ** 2
 
     scale = xg / (xg - a)
     bt[..., :2] *= scale[:, None]
     bt[..., 2] *= scale ** 2
-    br_out_c *= (x_out / r_out) ** 2
+    br_c[..., 0] *= scale ** 2
 
     if exact:
-        return bt, br_out_c
-    return resample_layers(bt, np.log(xg), np.log(np.exp(target_rg) + a)), br_out_c
+        return bt, br_c[..., 0].transpose(1, 0, 2)
+
+    x_target = np.log(np.exp(target_rg) + a)
+    return (
+        resample_layers(bt, np.log(xg), x_target),
+        resample_layers(br_c, np.log(xg), x_target)[..., 0].transpose(1, 0, 2)
+    )
 
 
 def resample_layers(b, src, dst):
@@ -92,4 +97,7 @@ def resample_layers(b, src, dst):
     dst = np.clip(dst, src[0], src[-1])
     k = np.clip(np.searchsorted(src, dst) - 1, 0, len(src) - 2)
     w = (dst - src[k]) / (src[k + 1] - src[k])
-    return (b[:, :, k] * (1 - w)[None, None, :, None] + b[:, :, k + 1] * w[None, None, :, None])
+    return (
+        b[:, :, k] * (1 - w)[None, None, :, None] +
+        b[:, :, k + 1] * w[None, None, :, None]
+    )

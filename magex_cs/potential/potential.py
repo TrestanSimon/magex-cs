@@ -22,5 +22,5 @@ def potential(input):
     magex_cs.potential.Output
     """
     grid = input.grid
-    b, _ = shell_field(np.asarray(input.br, dtype=float), input.map.meta, 1.0, grid.r_outer, 0.0, grid.rg, outer='infinity')
-    return Output(b, None, None, grid, input.map, unit=input.map.unit)
+    b, br_c = shell_field(np.asarray(input.br, dtype=float), input.map.meta, 1.0, grid.r_outer, 0.0, grid.rg, outer='infinity')
+    return Output(b, None, None, grid, input.map, unit=input.map.unit, br_centers=br_c.transpose(1, 0, 2))

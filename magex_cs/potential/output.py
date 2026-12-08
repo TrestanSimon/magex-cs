@@ -16,8 +16,8 @@ class Output(ShellOutput):
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None):
-        super().__init__(b, b_unsigned, footpoints, grid, input_map, unit)
+    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None):
+        super().__init__(b, b_unsigned, footpoints, grid, input_map, unit, br_centers)
 
     @property
     def bg_unsigned(self):

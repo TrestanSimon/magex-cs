@@ -30,9 +30,10 @@ class ShellOutput(_pfss.Output):
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None):
+    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None):
         super().__init__(None, None, None, grid, input_map)
         self._b = b
+        self._br_centers = br_centers
         self._b_unsigned = b_unsigned
         self._footpoints = footpoints
         self._unit = unit
@@ -61,6 +62,12 @@ class ShellOutput(_pfss.Output):
     @property
     def bc(self):
         raise NotImplementedError("This field is only defined on grid points.")
+
+    @property
+    def br_centers(self):
+        if self._br_centers is None:
+            raise NotImplementedError("B_r on cell centers not available for this input.")
+        return self._br_centers * self.bunit
 
     def _corner_to_center_map(self, grid_values, name):
         """
