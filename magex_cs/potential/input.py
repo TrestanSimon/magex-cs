@@ -21,6 +21,8 @@ class Input:
     """
     def __init__(self, br, nr, r_max):
         validate_br_map(br)
+        if not r_max > 1:
+            raise ValueError(f"r_max must be > 1, got {r_max}.")
 
         self._map_in = copy.deepcopy(br)
         self.br = self._map_in.data
