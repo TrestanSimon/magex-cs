@@ -10,6 +10,9 @@ def potential(input):
     r"""
     Compute the potential field of the photospheric :math:`B_r`, decaying to infinity.
 
+    This is the field that `sunkit_magex.pfss.pfss` gives as its source surface :math:`r_{ss} \to \infty`,
+    which that solver cannot reach directly.
+
     Parameters
     ----------
     input : magex_cs.potential.Input
