@@ -5,7 +5,7 @@ from sunkit_magex import pfss as _pfss
 
 import sunpy.map
 
-from ._decaying import decaying_pfss
+from magex_cs.shell.decaying import decaying_pfss
 
 __all__ = ["shell_field", "resample_layers"]
 
