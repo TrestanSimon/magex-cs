@@ -59,7 +59,7 @@ def decaying_pfss(input):
 
     psi = np.real(np.fft.ifft(psi, axis=2))
     alr = np.zeros((nphi + 1, ns + 1, nr))
-    also = np.zeros((nphi + 1, ns, nr + 1))
+    als = np.zeros((nphi + 1, ns, nr + 1))
     alp = np.zeros((nphi, ns + 1, nr + 1))
-    also, alp = _als_alp(nr, nphi, Fs, psi, Fp, also, alp)
-    return sunkit_magex.pfss.Output(alr, also, alp, grid, input.map)
+    als, alp = _als_alp(nr, nphi, Fs, psi, Fp, als, alp)
+    return sunkit_magex.pfss.Output(alr, als, alp, grid, input.map)
