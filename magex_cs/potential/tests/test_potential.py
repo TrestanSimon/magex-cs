@@ -1,12 +1,16 @@
 import numpy as np
 import pytest
 from sunkit_magex import pfss
+from sunkit_magex.pfss.tracing import PythonTracer
 
+import astropy.units as u
+from astropy.coordinates import SkyCoord
 from astropy.time import Time
 
 import sunpy.map
 
 from magex_cs import potential
+from magex_cs.tracing import ShellPerformanceTracer
 
 R_MAX = 15.0
 NPHI, NS, NR = 180, 90, 60
@@ -105,3 +109,27 @@ def test_matches_pfss_with_distant_source_surface(case):
         theirs = at(ref.bg.value, ref.grid.rg, r)
         scale = np.abs(theirs[..., 2]).max()
         assert np.abs(mine - theirs)[:, keep].max() / scale < 0.03, r
+
+
+def test_br_map_and_photosphere(case):
+    tilt, out = case
+    assert np.abs(out.br_map(1 * u.R_sun).data - dipole_map(tilt).data).max() < 0.03
+    assert out.source_surface_br.data.shape == (NS, NPHI)
+
+
+def test_current_sheet_is_polarity_inversion_line():
+    out = potential.potential(potential.Input(dipole_map(0), NR, R_MAX))
+    for r in (2, 8) * u.R_sun:
+        sheets = out.current_sheet(r)
+        assert len(sheets) == 1
+        assert np.abs(sheets[0].lat.to_value(u.deg)).max() < 1.3
+
+
+@pytest.mark.parametrize('tracer', [ShellPerformanceTracer(), PythonTracer()], ids=['performance', 'python'])
+def test_tracing_open_and_closed(tracer):
+    out = potential.potential(potential.Input(dipole_map(0), NR, R_MAX))
+    lat = [80, 10, -10, -80] * u.deg
+    seeds = SkyCoord([0] * 4 * u.deg, lat, 1.01 * u.R_sun, frame=out.coordinate_frame)
+    flines = out.trace(tracer, seeds)
+    assert [fl.is_open for fl in flines] == [True, False, False, True]
+    assert [fl.polarity for fl in flines] == [1, 0, 0, -1]
