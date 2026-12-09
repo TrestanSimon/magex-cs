@@ -130,6 +130,3 @@ RF101 = "ruff extended linting option disabled, enable to use bugbear"
   directory = "trivial"
   name = "Internal Changes"
   showcontent = true
-
-[tool.codespell]
-ignore-words-list = "als"
