@@ -17,6 +17,10 @@ class _Overflow(RuntimeError):
 
 
 def _solve(bmap, nr, rss, outer='radial'):
+    """
+    ``outer='radial'``: use `sunkit_magex.pfss.pfss`.
+    ``outer='infinity'``: use `decaying_pfss`.
+    """
     inp = _pfss.Input(bmap, nr, rss)
     out = decaying_pfss(inp) if outer == 'infinity' else _pfss.pfss(inp)
     if not np.all(np.isfinite(out.bc[0])):
@@ -25,12 +29,39 @@ def _solve(bmap, nr, rss, outer='radial'):
 
 
 def eta(r, a):
+    r"""
+    :math:`\eta(r) = (1 + a / r)^2` from case III in Bogdan & Low (1986)
+    """
     return (1 + a / r) ** 2
 
 
 def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=2):
     r"""
     Solve for the Bogdan & Low field in the shell :math:`r_{in} \le r \le r_{out}`.
+
+    Parameters
+    ----------
+    br_inner : numpy.ndarray
+        :math:`B_r` at ``r_in`` on the cell centers of the input map, shape ``(ns, nphi)``.
+    meta : dict-like
+        Map metadata to wrap the boundary in (any full-Sun CEA header).
+    r_in : float
+    r_out : float
+    a : float
+        Current scale length; 0 gives a potential field.
+    target_rg : numpy.ndarray
+        :math:`\ln r` of the layers on which to return the field, within ``[ln r_in, ln r_out]``.
+    outer : {'radial', 'infinity'}
+        ``'radial'``: tangential field vanishes at ``r_out`` (source surface).
+        ``'infinity'``: the field decays to infinity with no source surface
+        (``r_out`` is then just where the output stops).
+    monopole : bool
+        Keep the mean of the boundary field as an :math:`l = 0` term.
+        `sunkit_magex.pfss.pfss` always drops it, so it is added analytically.
+    oversample : int
+        Unless the output layers coincide with the solver's own (``a = 0`` and ``outer = 'radial'``),
+        solve on this many times more radial layers and interpolate. The finite-difference error falls
+        as the square of the layer spacing, so this is worth 3x in accuracy.
     """
     if outer not in ('radial', 'infinity'):
         raise ValueError("outer must be 'radial' or 'infinity'")
