@@ -82,7 +82,7 @@ def analytic_on_grid(grid, tilt_deg, signed):
 @pytest.fixture(scope='module', params=[0, 30], ids=['aligned', 'tilted30'])
 def dipole_case(request):
     tilt = request.param
-    out = scs.scs(scs.Input(dipole_map(tilt), NR, R_CUSP, R_OUTER))
+    out = scs.scs(scs.Input.from_cusp_br(dipole_map(tilt), NR, R_CUSP, R_OUTER, outer='radial'))
     unsigned, cos_psi, S = analytic_on_grid(out.grid, tilt, signed=False)
     return tilt, out, unsigned, cos_psi, S
 
@@ -128,7 +128,7 @@ def test_outer_field_is_nearly_uniform(dipole_case):
 
 
 def test_current_sheet_in_dipole_equator():
-    out = scs.scs(scs.Input(dipole_map(0), NR, R_CUSP, R_OUTER))
+    out = scs.scs(scs.Input.from_cusp_br(dipole_map(0), NR, R_CUSP, R_OUTER))
     for r in (3, 10, 20) * u.R_sun:
         sheets = out.current_sheet(r)
         assert len(sheets) == 1
@@ -142,7 +142,7 @@ def pfss_scs():
     S, _ = np.meshgrid(s, phi, indexing='ij')
     header = pfss.utils.carr_cea_wcs_header(Time('2020-01-01'), (NPHI, NS))
     pfss_out = pfss.pfss(pfss.Input(sunpy.map.Map((2 * S, header)), 30, R_CUSP))
-    return pfss_out, scs.scs(scs.Input.from_pfss(pfss_out, NR, R_OUTER))
+    return pfss_out, scs.scs(scs.Input.from_cusp_br(pfss_out.source_surface_br, NR, R_CUSP, R_OUTER))
 
 
 def test_from_pfss(pfss_scs):
