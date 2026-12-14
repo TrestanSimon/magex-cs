@@ -60,7 +60,7 @@ class Output(ShellOutput):
         b = self.region2.bg_unsigned.value[:, 1:-1]
         ratio = b[..., 2] / np.linalg.norm(b, axis=-1)
         return {
-            'fraction_near_horizon': float(np.mean(ratio <= br_fraction)),
+            'fraction_near_horizontal': float(np.mean(ratio <= br_fraction)),
             'fraction_inward': float(np.mean(ratio < 0)),
             'min_br_over_b': float(ratio.min()),
         }
