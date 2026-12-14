@@ -11,7 +11,7 @@ def _derivatives(b, grid):
     return r, s, np.sqrt(np.clip(1 - s**2, 1e-12, None)), b[..., 0], b[..., 1], b[..., 2]
 
 
-def divergence_error(b, grid, extra_mask=None, s_max=0.9):
+def divergence_error(b, grid, extra_mask=None, s_max=0.9, r_min=None):
     r, s, sin, bp, bt, br = _derivatives(b, grid)
     dphi = grid.pg[1] - grid.pg[0]
     div = (
@@ -23,6 +23,8 @@ def divergence_error(b, grid, extra_mask=None, s_max=0.9):
     keep = np.broadcast_to(np.abs(s) < s_max, err.shape).copy()
     keep[[0, -1]] = False
     keep[..., [0, -1]] = False
+    if r_min is not None:
+        keep &= np.exp(grid.rg) >= r_min
     if extra_mask is not None:
         keep &= extra_mask
     return err, keep
