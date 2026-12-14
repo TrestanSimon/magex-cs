@@ -113,7 +113,7 @@ class SCSTracer(Tracer):
         return fieldline.FieldLines(lines)
 
     @staticmethod
-    def _oriented_along_b(full, r1, r_cusp):
+    def _orient_along_b(full, r1, r_cusp):
         r = np.linalg.norm(full, axis=1)
         below = np.flatnonzero(r < 0.98 * r_cusp)
         if len(below) == 0 or len(full) < 3:
@@ -125,7 +125,7 @@ class SCSTracer(Tracer):
     def _outward(self, sky, un, output):
         line = self._sub().trace(sky, un)[0]
         pts = grid_frame_xyz(line.coords, output)
-        return pts[np.argsort(np.linalg.norms(pts, axis=1), kind='stable')]
+        return pts[np.argsort(np.linalg.norm(pts, axis=1), kind='stable')]
 
     def _outward_from(self, xyz, un, output, r_cusp):
         r = np.linalg.norm(xyz)
