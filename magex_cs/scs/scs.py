@@ -33,15 +33,10 @@ def scs(input):
     unit = inner.unit
 
     if inner.has_interior:
-        nr2 = max(int(np.ceil(np.log(r_out / r_cs) / grid.dr)), 2)
-        grid2 = ShellGrid(ns, nphi, nr2, r_cs, r_out)
+        grid2 = ShellGrid(ns, nphi, grid.layers_between(r_cs, r_out), r_cs, r_out)
+        grid1, b1, br_cusp = inner.interior(ns, nphi, grid.layers_between(1.0, r_cs))
     else:
         grid2 = grid
-
-    if inner.has_interior:
-        nr1 = max(int(np.ceil(np.log(r_cs) / grid.dr)), 2)
-        grid1, b1, br_cusp = inner.interior(ns, nphi, nr1)
-    else:
         grid1, b1, br_cusp = None, None, inner.br_cusp
 
     br_unsigned = None

@@ -5,76 +5,14 @@ from sunkit_magex.pfss.tracing import PythonTracer
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord
-from astropy.time import Time
 
-import sunpy.map
-
-from magex_cs import potential
+from magex_cs import potential, scs
+from magex_cs.tests.helpers import potential_dipole_on_grid
 from magex_cs.tracing import ShellPerformanceTracer
+from magex_cs.utils import dipole_map
 
 R_MAX = 15.0
 NPHI, NS, NR = 180, 90, 60
-
-
-def cell_centers(nphi, ns):
-    phi = np.linspace(0, 2 * np.pi, nphi + 1)
-    s = np.linspace(-1, 1, ns + 1)
-    return 0.5 * (phi[1:] + phi[:-1]), 0.5 * (s[1:] + s[:-1])
-
-
-def dipole_map(tilt_deg, nphi=NPHI, ns=NS):
-    phi, s = cell_centers(nphi, ns)
-    S, P = np.meshgrid(s, phi, indexing='ij')
-    sin_th = np.sqrt(1 - S**2)
-    n = np.stack((
-        sin_th * np.cos(P),
-        sin_th * np.sin(P),
-        S,
-    ), axis=-1)
-    axis = dipole_axis(tilt_deg)
-    header = pfss.utils.carr_cea_wcs_header(Time('2020-01-01'), (nphi, ns))
-    return sunpy.map.Map((n @ axis, header))
-
-
-def dipole_axis(tilt_deg):
-    t = np.deg2rad(tilt_deg)
-    return np.array([np.sin(t), 0, np.cos(t)])
-
-
-def grid_geometry(grid):
-    P, S, RHO = np.meshgrid(grid.pg, grid.sg, grid.rg, indexing='ij')
-    sin_th = np.sqrt(np.clip(1 - S**2, 0, None))
-    sin_ph, cos_ph = np.sin(P), np.cos(P)
-    n = np.stack((
-        sin_th * cos_ph,
-        sin_th * sin_ph,
-        S,
-    ), axis=-1)
-    th_hat = np.stack((
-        S * cos_ph,
-        S * sin_ph,
-        -sin_th,
-    ), axis=-1)
-    ph_hat = np.stack((
-        -sin_ph,
-        cos_ph,
-        np.zeros_like(P)
-    ), axis=-1)
-    return n, th_hat, ph_hat, S, np.exp(RHO)
-
-
-def exact_dipole(grid, tilt_deg):
-    n, th_hat, ph_hat, S, r = grid_geometry(grid)
-    axis = dipole_axis(tilt_deg)
-    cos_psi = np.clip(n @ axis, -1, 1)
-    sin_psi = np.sqrt(1 - cos_psi**2)
-    with np.errstate(divide='ignore', invalid='ignore'):
-        psi_hat = np.nan_to_num((n * cos_psi[..., None] - axis) / sin_psi[..., None])
-    br = cos_psi / r**3
-    bpsi = sin_psi / (2 * r**3)
-    bp = bpsi * np.sum(psi_hat * ph_hat, axis=-1)
-    bt = bpsi * np.sum(psi_hat * th_hat, axis=-1)
-    return np.stack((bp, bt, br), axis=-1), S
 
 
 @pytest.fixture(scope='module', params=[0, 30], ids=['aligned', 'tilted30'])
@@ -85,7 +23,7 @@ def case(request):
 
 def test_matches_exact_decaying_dipole(case):
     tilt, out = case
-    expected, S = exact_dipole(out.grid, tilt)
+    expected, _, S = potential_dipole_on_grid(out.grid, tilt)
     keep = np.abs(S) < 0.98
     for k in range(out.grid.nr + 1):
         scale = np.abs(expected[:, :, k, 2]).max()
@@ -133,3 +71,11 @@ def test_tracing_open_and_closed(tracer):
     flines = out.trace(tracer, seeds)
     assert [fl.is_open for fl in flines] == [True, False, False, True]
     assert [fl.polarity for fl in flines] == [1, 0, 0, -1]
+
+
+def test_scs_region1_is_this_potential_field():
+    r_cusp = 2.5
+    out = scs.scs(scs.Input.from_schatten(dipole_map(30), NR, r_cusp, R_MAX))
+    reg = out.region1
+    pot = potential.potential(potential.Input(dipole_map(30), reg.grid.nr, r_cusp))
+    np.testing.assert_allclose(reg.bg.value, pot.bg.value, atol=1e-12)

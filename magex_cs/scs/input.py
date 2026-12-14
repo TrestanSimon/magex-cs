@@ -115,7 +115,7 @@ class Input:
 
     @property
     def r_cusp(self):
-        return self.inner.r_inner
+        return self.inner.r_cusp
 
     @property
     def r_outer(self):

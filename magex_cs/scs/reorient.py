@@ -3,7 +3,6 @@ Reorientation and footpoint tracing for the Schatten current-sheet model.
 
 The field in each shell comes from `magex_cs.shell.shell_field`.
 """
-import warnings
 
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
@@ -71,10 +70,6 @@ def trace_footpoints(b, grid):
         with np.errstate(divide='ignore', invalid='ignore'):
             t = (bt[..., None] * th_hat + bp[..., None] * ph_hat) / br_eff[..., None]
         return np.nan_to_num(t)
-
-    n_inward = int(np.sum(b[..., 2] <= BR_FLOOR * np.linalg.norm(b, axis=-1)))
-    if n_inward:
-        warnings.warn(f"{n_inward} grid points have B_r <= {BR_FLOOR} |B| in the unsigned field.")
 
     feet = np.empty(b.shape[:3] + (3,))
     feet[:, :, 0] = n
