@@ -13,7 +13,7 @@ def scan_interface(br, r_interface, r_source_surface, nr=60, r_outer=DEFAULT_R_O
     r_b = np.asarray(r_source_surface, dtype=float)
 
     def run(ri, rb):
-        out = scs(Input.from_pfss_interface(br, nr, ri, rb, r_outer, nr_pfss, outer))
+        out = scs(Input.from_wsa_interface(br, nr, ri, rb, r_outer, nr_pfss, outer))
         flux = (np.abs(out.br_map(r_outer * u.R_sun).data).mean() * 4 * np.pi * r_outer**2)
         jump = out.interface_current().data.mean()
         b_mag = np.linalg.norm(out.region1.bg.value[:, :, -1], axis=-1).mean()

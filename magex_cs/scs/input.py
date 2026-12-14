@@ -1,6 +1,7 @@
 
 import numpy as np
 
+from magex_cs._input import check_cusp_fit
 from magex_cs.grid import ShellGrid
 from magex_cs.scs.inner import InnerField
 
@@ -55,8 +56,15 @@ class Input:
                 raise ValueError("r_cusp and a are set by the InnerField.")
         else:
             inner = InnerField(inner, r_cusp, a)
+        if not inner.r_cusp < r_outer:
+            raise ValueError(f"Need r_cusp < r_outer, got r_cusp={inner.r_cusp}, r_outer={r_outer}.")
 
         ns, nphi = inner.map.data.shape
+        check_cusp_fit(cusp_fit, nmax_cusp, nphi)
+        if outer not in ('infinity', 'radial'):
+            raise ValueError("outer must be 'infinity' or 'radial'.")
+        if cusp_fit == 'vector' and not inner.has_interior:
+            raise ValueError("cusp_fit='vector' needs the field below the cusp surface.")
 
         self.inner = inner
         self.cusp_fit = cusp_fit
