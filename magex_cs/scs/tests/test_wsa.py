@@ -30,9 +30,10 @@ def test_pfss_inner_equals_cusp_only():
 
 
 def test_vector_fit_differs_from_wsa():
-    input_args = (dipole_map(30), NR, R_CUSP, R_OUTER)
-    out = scs.scs(scs.Input.from_schatten(*input_args))
-    wsa = scs.scs(scs.Input.from_schatten(*input_args, cusp_fit='radial'))
+    ph = dipole_map(30)
+    pfss_out = pfss.pfss(pfss.Input(sunpy.map.Map((2 * ph.data, ph.meta)), 30, R_CUSP))
+    out = scs.scs(scs.Input.from_schatten(dipole_map(30), NR, R_CUSP, R_OUTER))
+    wsa = scs.scs(scs.Input.from_wsa(pfss_out, NR, r_cusp=R_CUSP, r_outer=R_OUTER))
     d = np.abs(
         out.region2.bg_unsigned.value[..., 0, 2] -
         wsa.region2.bg_unsigned.value[..., 0, 2]).max()

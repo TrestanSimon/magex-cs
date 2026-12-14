@@ -60,7 +60,7 @@ def test_outer_field_is_nearly_uniform(dipole_case):
     assert br[away].max() / br[away].min() < 1.08
 
 
-def test_current_sheet_in_dipole_equator():
+def test_current_sheet_in_dipole_equator_cusp():
     out = scs.scs(scs.Input.from_cusp_br(dipole_map(0), NR, R_CUSP, R_OUTER))
     for r in (3, 10, 20) * u.R_sun:
         sheets = out.current_sheet(r)
