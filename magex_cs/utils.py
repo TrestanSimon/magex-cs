@@ -9,7 +9,7 @@ __all__ = ["corners_to_centers", "dipole_axis", "dipole_map"]
 
 
 def corners_to_centers(v):
-    return 0.25 * (v[:,-1, :-1] + v[1:, :-1], + v[:-1, 1:] + v[1:, 1:])
+    return 0.25 * (v[:-1, :-1] + v[1:, :-1] + v[:-1, 1:] + v[1:, 1:])
 
 
 def dipole_axis(tilt_deg):
