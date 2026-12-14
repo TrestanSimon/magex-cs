@@ -4,6 +4,7 @@ import astropy.units as u
 
 import sunpy.map
 
+from magex_cs.diagnostics import divergence_error, shell_flux
 from magex_cs.output import ShellOutput
 from magex_cs.tracing import SCSTracer
 
@@ -63,6 +64,44 @@ class Output(ShellOutput):
             'fraction_inward': float(np.mean(ratio < 0)),
             'min_br_over_b': float(ratio.min()),
         }
+
+    def diagnostics(self):
+        region = self.region2
+        grid = region.grid
+        signed, unsigned = region.bg.value, region.bg_unsigned.value
+        open_flux = shell_flux(np.abs(signed), grid)[-1]
+        flux = shell_flux(signed, grid)
+        err, keep = divergence_error(unsigned, grid)
+        keep[..., :3] = False
+        sheet = self.near_sheet_report()
+        interface = None
+        if self.region1 is not None:
+            b_cusp = np.linalg.norm(unsigned[:, :, 0], axis=-1).mean()
+            interface = float(self.interface_current().data.mean() / b_cusp)
+        interior = np.s_[:-1, 1:-1]
+        return {
+            'parameters': {
+                'r_cusp': self.r_cusp, 'r_outer': self.r_ss, 'outer': self.outer, 'a': self.a
+            },
+            'open_flux': float(open_flux),
+            'net_flux_fraction': float(flux[0] / open_flux),
+            'signed_flux_drift': float(np.abs(flux - flux[0]).max() / open_flux),
+            'gauss_flux_error': float(np.ptp(shell_flux(unsigned, grid)) / open_flux),
+            'divergence': {
+                'median': float(np.median(err[keep])), 'p95': float(np.percentile(err[keep], 95))
+            },
+            'near_sheet': sheet,
+            'negative_unsigned_br_fraction': float(np.mean(unsigned[interior][..., 2] <= 0)),
+            'interface_current': interface,
+        }
+
+    def interface_current(self):
+        if self.region1 is None:
+            raise ValueError("There is no field below the cusp surface in this model.")
+        jump = self.region2.bg.value[:, :, 0, :2] - self.region1.bg.value[:, :, -1, :2]
+        return self.region2.map_from_grid_values(
+            np.linalg.norm(jump, axis=-1), 'Tangential field jump at the cusp surface'
+        )
 
     @property
     def cusp_surface_br(self):

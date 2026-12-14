@@ -7,6 +7,7 @@ from astropy.coordinates import SkyCoord
 import sunpy.map
 
 from magex_cs import tracing as _tracing
+from magex_cs.utils import corners_to_centers
 
 __all__ = ["ShellOutput"]
 
@@ -39,6 +40,7 @@ class ShellOutput(_pfss.Output):
         self._b_unsigned = b_unsigned
         self._footpoints = footpoints
         self._unit = unit
+        self._unsigned = None
 
     @property
     def bunit(self):
@@ -57,6 +59,14 @@ class ShellOutput(_pfss.Output):
         out.flags.writeable = False
         return out * self.bunit
 
+    def unsigned(self):
+        if self._unsigned is None:
+            self._unsigned = ShellOutput(
+                self.bg_unsigned.value, None, None, self.grid,
+                self.input_map, unit=self.bunit
+            )
+        return self._unsigned
+
     @property
     def _modbg(self):
         return np.linalg.norm(self.bg, axis=-1)
@@ -71,11 +81,11 @@ class ShellOutput(_pfss.Output):
             raise NotImplementedError("B_r on cell centers not available for this input.")
         return self._br_centers * self.bunit
 
-    def _corner_to_center_map(self, grid_values, name):
+    def map_from_grid_values(self, grid_values, name):
         """
         Average a ``(nphi + 1, ns + 1)`` grid-point array to cell centers and wrap it in a map with the same WCS as the input.
         """
-        v = 0.25 * (grid_values[:-1, :-1] + grid_values[1:, :-1] + grid_values[:-1, 1:] + grid_values[1:, 1:])
+        v = corners_to_centers(grid_values)
         m = sunpy.map.Map((v.T, self.input_map.wcs))
         if 'bunit' in self.input_map.meta:
             m.meta['bunit'] = self.input_map.meta['bunit']
@@ -96,14 +106,14 @@ class ShellOutput(_pfss.Output):
         k = min(int((rho - rg[0]) / self.grid.dr), self.grid.nr - 1)
         w = (rho - rg[k]) / self.grid.dr
         br = (1 - w) * self._b[:, :, k, 2] + w * self._b[:, :, k + 1, 2]
-        return self._corner_to_center_map(br, f'SCS Br at {radius:.2f}')
+        return self.map_from_grid_values(br, f'SCS Br at {radius:.2f}')
 
     @property
     def source_surface_br(self):
         """
         Radial field on the outer boundary of the SCS domain.
         """
-        return self._corner_to_center_map(self._b[:, :, -1, 2], 'SCS Br at outer boundary')
+        return self.map_from_grid_values(self._b[:, :, -1, 2], 'SCS Br at outer boundary')
 
     @u.quantity_input
     def current_sheet(self, radius: u.R_sun):

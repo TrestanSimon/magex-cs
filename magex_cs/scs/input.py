@@ -86,8 +86,8 @@ class Input:
         WSA model with an interface below the PFSS source surface (McGregor et al. 2008).
         """
         from sunkit_magex import pfss
-        if not 1 < r_interface < r_source_surface:
-            raise ValueError(f"Need 1 < r_interface < r_source_surface, got {r_interface} and {r_source_surface}.")
+        if not 1 < r_interface <= r_source_surface:
+            raise ValueError(f"Need 1 < r_interface <= r_source_surface, got {r_interface} and {r_source_surface}.")
         n = pfss_layers(r_interface, r_source_surface, nr_pfss)
         pfss_out = pfss.pfss(pfss.Input(br, n, r_source_surface))
         return cls(pfss_out, nr, r_interface, r_outer, 'radial', outer=outer)
