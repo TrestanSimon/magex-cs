@@ -1,9 +1,7 @@
 import numpy as np
 
-import sunpy.map
-
 from magex_cs.scs import analytic as scs_analytic
-from magex_cs.utils import dipole_axis, dipole_map
+from magex_cs.utils import dipole_axis
 
 
 def dipole_on_grid(grid, tilt_deg, field, r_factor=1.0):
@@ -36,12 +34,3 @@ def potential_dipole_on_grid(grid, tilt_deg):
     def field(r, psi):
         return np.cos(psi) / r**3, np.sin(psi) / (2 * r**3)
     return dipole_on_grid(grid, tilt_deg, field)
-
-
-def quadrupole_map(tilt_deg=30, nphi=180, ns=90, weight=0.4):
-    base = dipole_map(tilt_deg, nphi, ns)
-    phi = (np.arange(nphi) + 0.5) * 2 * np.pi / nphi
-    s = -1 + (np.arange(ns) + 0.5) * 2 / ns
-    S, P = np.meshgrid(s, phi, indexing='ij')
-    quad = 1.5 * S**2 - 0.5 + 0.8 * np.sqrt(1 - S**2) * S * np.cos(P - 1.0)
-    return sunpy.map.Map((base.data + weight * quad, base.meta))
