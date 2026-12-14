@@ -5,6 +5,7 @@ import astropy.units as u
 import sunpy.map
 
 from magex_cs.output import ShellOutput
+from magex_cs.tracing import SCSTracer
 
 __all__ = ["ShellOutput", "Output"]
 
@@ -32,6 +33,9 @@ class Output(ShellOutput):
         self.region2 = region2
         self.a = a
         self.outer = outer
+
+    def _default_tracer(self):
+        return SCSTracer()
 
     @property
     def r_cusp(self):

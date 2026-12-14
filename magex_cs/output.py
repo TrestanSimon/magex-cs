@@ -6,6 +6,8 @@ from astropy.coordinates import SkyCoord
 
 import sunpy.map
 
+from magex_cs import tracing as _tracing
+
 __all__ = ["ShellOutput"]
 
 _MAG_CMAP = 'RdBu'
@@ -131,6 +133,23 @@ class ShellOutput(_pfss.Output):
         lat = np.arcsin(np.clip(f[..., 2], -1, 1)) * u.rad
         lon = phi + self._lon0 + 180 * u.deg
         return SkyCoord(lon, lat, self.grid.r_inner * u.R_sun, frame=self.coordinate_frame)
+
+    def _default_tracer(self):
+        return _tracing.ShellPerformanceTracer()
+
+    def trace(self, tracer=None, seeds=None):
+        if seeds is None:
+            tracer, seeds = None, tracer
+        if seeds is None:
+            raise TypeError("trace() needs seeds")
+        if tracer is None:
+            tracer = self._default_tracer()
+        return super().trace(tracer, seeds)
+
+    def bvec_xyz(self, xyz):
+        xyz = np.atleast_2d(np.asarray(xyz, dtype=float))
+        rho, s, phi = _pfss.coords.cart2strum(*xyz.T)
+        return np.asarray(self._brgi(np.stack((phi, s, rho), axis=-1)), dtype=float) * self.bunit
 
     def _bTrace(self, t, coord, direction):
         x, y, z = coord
