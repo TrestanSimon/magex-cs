@@ -17,7 +17,7 @@ _MAG_CMAP = 'RdBu'
 
 class ShellOutput(_pfss.Output):
     r"""
-    Field in a spherical shell above a cusp surface.
+    A magnetic field on a `~magex_cs.grid.ShellGrid`.
 
     Subclasses `sunkit_magex.pfss.Output`.
 
@@ -34,14 +34,11 @@ class ShellOutput(_pfss.Output):
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None):
+    def __init__(self, b, grid, input_map, unit=None, br_centers=None):
         super().__init__(None, None, None, grid, input_map)
         self._b = b
         self._br_centers = br_centers
-        self._b_unsigned = b_unsigned
-        self._footpoints = footpoints
         self._unit = unit
-        self._unsigned = None
 
     @property
     def bunit(self):
@@ -53,20 +50,6 @@ class ShellOutput(_pfss.Output):
         out = self._b.view()
         out.flags.writeable = False
         return out * self.bunit
-
-    @property
-    def bg_unsigned(self):
-        out = self._b_unsigned.view()
-        out.flags.writeable = False
-        return out * self.bunit
-
-    def unsigned(self):
-        if self._unsigned is None:
-            self._unsigned = ShellOutput(
-                self.bg_unsigned.value, None, None, self.grid,
-                self.input_map, unit=self.bunit
-            )
-        return self._unsigned
 
     @property
     def _modbg(self):
@@ -135,21 +118,6 @@ class ShellOutput(_pfss.Output):
         contours = measure.find_contours(m.data, 0)
         return [m.wcs.pixel_to_world(c[:, 1], c[:, 0]) for c in contours]
 
-    @property
-    def footpoints(self):
-        """
-        Footpoint of every grid point on the cusp surface, as a `~astropy.coordinates.SkyCoord` of shape ``(nphi + 1, ns + 1, nr + 1)``.
-
-        Returns
-        -------
-        astropy.coordinates.SkyCoord
-        """
-        f = self._footpoints
-        phi = np.arctan2(f[..., 1], f[..., 0]) * u.rad
-        lat = np.arcsin(np.clip(f[..., 2], -1, 1)) * u.rad
-        lon = phi + self._lon0 + 180 * u.deg
-        return SkyCoord(lon, lat, self.grid.r_inner * u.R_sun, frame=self.coordinate_frame)
-
     def _default_tracer(self):
         return _tracing.ShellPerformanceTracer()
 
@@ -193,3 +161,37 @@ class ShellOutput(_pfss.Output):
             method='RK23', rtol=rtol, atol=atol, events=finish_integration
         )
         return res.y
+
+
+class SheetOutput(ShellOutput):
+    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None):
+        super().__init__(b, grid, input_map, unit=unit, br_centers=br_centers)
+        self._b_unsigned = b_unsigned
+        self._footpoints = footpoints
+        self._unsigned = None
+
+    @property
+    def bg_unsigned(self):
+        out = self._b_unsigned.view()
+        out.flags.writeable = False
+        return out * self.bunit
+
+    def unsigned(self):
+        if self._unsigned is None:
+            self._unsigned = ShellOutput(self.bg_unsigned.value, self.grid, self.input_map, unit=self.bunit)
+        return self._unsigned
+
+    @property
+    def footpoints(self):
+        """
+        Footpoint of every grid point on the cusp surface, as a `~astropy.coordinates.SkyCoord` of shape ``(nphi + 1, ns + 1, nr + 1)``.
+
+        Returns
+        -------
+        astropy.coordinates.SkyCoord
+        """
+        f = self._footpoints
+        phi = np.arctan2(f[..., 1], f[..., 0]) * u.rad
+        lat = np.arcsin(np.clip(f[..., 2], -1, 1)) * u.rad
+        lon = phi + self._lon0 + 180 * u.deg
+        return SkyCoord(lon, lat, self.grid.r_inner * u.R_sun, frame=self.coordinate_frame)

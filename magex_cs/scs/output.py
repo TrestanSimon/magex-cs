@@ -5,10 +5,10 @@ import astropy.units as u
 import sunpy.map
 
 from magex_cs.diagnostics import divergence_error, shell_flux
-from magex_cs.output import ShellOutput
+from magex_cs.output import SheetOutput, ShellOutput
 from magex_cs.tracing import SCSTracer
 
-__all__ = ["ShellOutput", "Output"]
+__all__ = ["ShellOutput", "SheetOutput", "Output"]
 
 
 class Output(ShellOutput):
@@ -29,7 +29,7 @@ class Output(ShellOutput):
     unit : astropy.units.Unit, optional
     """
     def __init__(self, b, grid, input_map, region1, region2, a, unit=None, outer='radial'):
-        super().__init__(b, None, None, grid, input_map, unit=unit)
+        super().__init__(b, grid, input_map, unit=unit)
         self.region1 = region1
         self.region2 = region2
         self.a = a
@@ -50,6 +50,11 @@ class Output(ShellOutput):
     def bg_unsigned(self):
         if self.region1 is None:
             return self.region2.bg_unsigned
+        raise NotImplementedError("Use region2.bg_unsigned for the field above the cusp surface.")
+
+    def unsigned(self):
+        if self.region1 is None:
+            return self.region2.unsigned()
         raise NotImplementedError("Use region2.bg_unsigned for the field above the cusp surface.")
 
     @property

@@ -3,7 +3,7 @@ import numpy as np
 import sunpy.map
 
 from magex_cs.grid import ShellGrid
-from magex_cs.output import ShellOutput
+from magex_cs.output import SheetOutput, ShellOutput
 from magex_cs.scs.cusp_fit import vector_fit_boundary
 from magex_cs.scs.output import Output
 from magex_cs.scs.reorient import reoriented_shell
@@ -45,7 +45,7 @@ def scs(input):
     b2, b2_unsigned, feet = reoriented_shell(br_cusp, meta, grid2, a, br_unsigned, input.outer)
 
     cusp_map = sunpy.map.Map((br_cusp, meta.copy()))
-    region2 = ShellOutput(b2, b2_unsigned, feet, grid2, cusp_map, unit=unit)
+    region2 = SheetOutput(b2, b2_unsigned, feet, grid2, cusp_map, unit=unit)
 
     rho = grid.rg
     if inner.has_interior:
@@ -53,7 +53,7 @@ def scs(input):
         b = np.empty(b1.shape[:2] + (len(rho), 3))
         b[:, :, below] = resample_layers(b1, grid1.rg, rho[below])
         b[:, :, ~below] = resample_layers(b2, grid2.rg, rho[~below])
-        region1 = ShellOutput(b1, None, None, grid1, input.map, unit=unit, br_centers=br_centers1)
+        region1 = ShellOutput(b1, grid1, input.map, unit=unit, br_centers=br_centers1)
     else:
         b = b2
         region1 = None
