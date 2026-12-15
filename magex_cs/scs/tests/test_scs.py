@@ -5,7 +5,8 @@ from sunkit_magex import pfss
 import astropy.units as u
 
 from magex_cs import scs
-from magex_cs.utils import dipole_map
+from magex_cs.diagnostics import shell_flux
+from magex_cs.utils import dipole_map, quadrupole_map
 
 R_CUSP = 2.5
 R_OUTER = 21.5
@@ -23,8 +24,10 @@ def test_scs_on_a_pfss_field_with_a_higher_source_surface():
     out = scs.scs(scs.Input.from_wsa(pfss_out, 30, r_cusp=R_CUSP, r_outer=R_OUTER, cusp_fit='vector', nmax_cusp=20))
     assert out.r_cusp == R_CUSP
     assert np.all(np.isfinite(out.bg.value))
+
     top = out.region1.bg.value[:, :, -1]
     assert np.abs(top[..., :2]).max() > 0.05 * np.abs(top[..., 2]).max()
+
     rho = np.log(R_CUSP)
     k = np.searchsorted(pfss_out.grid.rg, rho) - 1
     w = (rho - pfss_out.grid.rg[k]) / (pfss_out.grid.rg[k + 1] - pfss_out.grid.rg[k])
@@ -80,7 +83,48 @@ def test_outer_infinity_is_not_radial_at_r_out():
     rad = scs.scs(scs.Input.from_schatten(*input_args, outer='radial'))
     assert inf.outer == 'infinity'
     assert rad.outer == 'radial'
+
     top = np.abs(inf.bg.value[..., -1, :2]).max()
     assert top > 5 * np.abs(rad.bg.value[..., -1, :2]).max()
     assert top < 0.15 * np.abs(inf.bg.value[..., -1, 2]).max()
     assert np.mean(np.sign(inf.bg.value[..., 2]) != np.sign(rad.bg.value[..., 2])) < 0.01
+
+
+def _signed_flux_drift(fit, n):
+    """
+    Largest change of the net signed flux with radius, and
+    the net flux on the cusp surface.
+    """
+    m = quadrupole_map(30, 45 * n, 22 * n)
+    out = scs.scs(scs.Input.from_schatten(m, 15 * n, R_CUSP, R_OUTER, cusp_fit=fit, nmax_cusp=min(30, 45 * n // 2 - 1)))
+    region = out.region2
+    flux = shell_flux(region.bg.value, region.grid)
+    scale = np.abs(region.bg.value[..., 2]).mean() * 4 * np.pi * R_CUSP**2
+    return np.abs(flux - flux[0]).max() / scale, flux[0] / scale
+
+
+def test_signed_flux_is_conserved_and_converges():
+    coarse, net_coarse = _signed_flux_drift('radial', 1)
+    fine, net_fine = _signed_flux_drift('radial', 2)
+    assert abs(net_coarse) < 1e-3
+    assert abs(net_fine) < 1e-3
+    assert fine < 0.6 * coarse
+    assert fine < 0.04
+
+
+def test_vector_fit_flux_imbalance_is_small():
+    """
+    The least-squares fit matches B_r only approximately, so
+    the polarity-weighted flux on the cusp surface is not exactly zero.
+    """
+    drift, net = _signed_flux_drift('vector', 2)
+    assert abs(net) < 0.08
+    assert drift < 0.1
+
+
+def test_current_sheet_is_a_flux_surface():
+    out = scs.scs(scs.Input.from_schatten(dipole_map(0, 90, 44), 30, R_CUSP, R_OUTER))
+    b = out.region2.bg_unsigned.value
+    equator = np.argmin(np.abs(out.region2.grid.sg))
+    assert out.region2.grid.sg[equator] == pytest.approx(0, abs=1e-12)
+    assert np.abs(b[:, equator, :, 1]).max() < 1e-9 * np.abs(b).max()

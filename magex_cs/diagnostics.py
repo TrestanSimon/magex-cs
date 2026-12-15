@@ -42,13 +42,15 @@ def curl(b, grid):
     return c_r, c_t, c_p
 
 
-def curl_error(b, grid, skip_layers=0):
+def curl_error(b, grid, skip_layers=0, r_min=None):
     r = np.exp(grid.rg)[None, None, :]
     mag = np.linalg.norm(b, axis=-1) / r
     keep = np.broadcast_to(np.abs(grid.sg[None, :, None]) < 0.9, mag.shape).copy()
     keep[[0, -1]] = False
     keep[..., :1 + skip_layers] = False
     keep[..., -1] = False
+    if r_min is not None:
+        keep &= r >= r_min
     return [np.abs(c) / mag for c in curl(b, grid)], keep
 
 

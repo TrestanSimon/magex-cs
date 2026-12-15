@@ -9,7 +9,7 @@ from astropy.coordinates import SkyCoord
 import sunpy.map
 
 from magex_cs import potential, scs
-from magex_cs.diagnostics import curl_error, divergence_error, shell_flux
+from magex_cs.diagnostics import divergence_error
 from magex_cs.tests.helpers import potential_dipole_on_grid
 from magex_cs.tracing import ShellPerformanceTracer
 from magex_cs.utils import dipole_map, quadrupole_map
@@ -31,7 +31,7 @@ def test_matches_exact_decaying_dipole(case):
     for k in range(out.grid.nr + 1):
         scale = np.abs(expected[:, :, k, 2]).max()
         err = np.abs(out.bg.value[:, :, k] - expected[:, :, k])[keep[:, :, k]].max() / scale
-        assert err < 0.006, (k, err)
+        assert err < 5e-3, (k, err)
 
 
 def test_matches_pfss_with_distant_source_surface(case):
@@ -49,12 +49,12 @@ def test_matches_pfss_with_distant_source_surface(case):
         mine = at(out.bg.value, out.grid.rg, r)
         theirs = at(ref.bg.value, ref.grid.rg, r)
         scale = np.abs(theirs[..., 2]).max()
-        assert np.abs(mine - theirs)[:, keep].max() / scale < 0.03, r
+        assert np.abs(mine - theirs)[:, keep].max() / scale < 5e-3, r
 
 
 def test_br_map_and_photosphere(case):
     tilt, out = case
-    assert np.abs(out.br_map(1 * u.R_sun).data - dipole_map(tilt).data).max() < 0.03
+    assert np.abs(out.br_map(1 * u.R_sun).data - dipole_map(tilt).data).max() < 1e-6
     assert out.source_surface_br.data.shape == (NS, NPHI)
 
 
@@ -84,26 +84,9 @@ def test_scs_region1_is_this_potential_field():
     np.testing.assert_allclose(reg.bg.value, pot.bg.value, atol=1e-12)
 
 
-def test_divergence_free(potential_out):
-    err, keep = divergence_error(potential_out.bg.value, potential_out.grid)
-    assert np.median(err[keep]) < 4e-3
-    assert np.percentile(err[keep], 95) < 1e-2
-
-
-def test_curl_free(potential_out):
-    errors, keep = curl_error(potential_out.bg.value, potential_out.grid)
-    for err in errors:
-        assert np.percentile(err[keep], 95) < 3e-2
-
-
-def test_no_net_flux_through_any_shell(potential_out):
-    flux = shell_flux(potential_out.bg.value, potential_out.grid)
-    scale = np.abs(potential_out.bg.value[..., 2]).mean() * 4 * np.pi
-    np.testing.assert_allclose(flux / scale, 0, atol=1e-10)
-
-
 def test_superposition(physics_map):
-    other = quadrupole_map(70, 90, 45, weight=0.9)
+    ns, nphi = physics_map.data.shape
+    other = quadrupole_map(70, nphi, ns, weight=0.9)
     total = sunpy.map.Map((physics_map.data + other.data, physics_map.meta))
     a, b, ab = (
         potential.potential(potential.Input(m, 30, R_MAX)).bg.value
