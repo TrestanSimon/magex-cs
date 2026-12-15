@@ -1,5 +1,6 @@
 import numpy as np
 
+from magex_cs._input import check_current_scale
 from magex_cs.grid import ShellGrid
 from magex_cs.shell import resample_layers
 
@@ -16,6 +17,7 @@ class InnerField:
         if r_cusp is None:
             r_cusp = r_top
         a = getattr(output, 'a', 0.0) if a is None else a
+        check_current_scale(a)
         self.output = output
         self.r_cusp = min(float(r_cusp), r_top)
         self.a = float(a)
@@ -64,11 +66,12 @@ class InnerField:
         br_src = np.asarray(br_src.to_value(self.unit), dtype=float)
 
         if top_matches:
-            return grid, b_src, br_src[:, :, -1].T
+            return grid, b_src, br_src[:, :, -1].T, br_src
 
         b = resample_layers(b_src, src, grid.rg)
         br_cusp = resample_layers(br_src[..., np.newaxis], src, np.array([np.log(self.r_cusp)]))[:, :, 0, 0].T
-        return grid, b, br_cusp
+        br_centers = resample_layers(br_src[..., np.newaxis], src, grid.rg)[..., 0]
+        return grid, b, br_cusp, br_centers
 
     @property
     def br_cusp(self):

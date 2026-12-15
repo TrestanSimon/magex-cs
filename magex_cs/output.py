@@ -7,6 +7,7 @@ from astropy.coordinates import SkyCoord
 import sunpy.map
 
 from magex_cs import tracing as _tracing
+from magex_cs.shell import resample_layers
 from magex_cs.utils import corners_to_centers
 
 __all__ = ["ShellOutput"]
@@ -85,7 +86,9 @@ class ShellOutput(_pfss.Output):
         """
         Average a ``(nphi + 1, ns + 1)`` grid-point array to cell centers and wrap it in a map with the same WCS as the input.
         """
-        v = corners_to_centers(grid_values)
+        return self._map_from_centers(corners_to_centers(grid_values), name)
+
+    def _map_from_centers(self, v, name):
         m = sunpy.map.Map((v.T, self.input_map.wcs))
         if 'bunit' in self.input_map.meta:
             m.meta['bunit'] = self.input_map.meta['bunit']
@@ -102,11 +105,14 @@ class ShellOutput(_pfss.Output):
         rho = np.log(radius.to_value(u.R_sun))
         rg = self.grid.rg
         if not rg[0] <= rho <= rg[-1]:
-            raise ValueError(f"radius must be within [{self.grid.r_inner}, {self.grid.r_outer}] R_sun")
-        k = min(int((rho - rg[0]) / self.grid.dr), self.grid.nr - 1)
-        w = (rho - rg[k]) / self.grid.dr
-        br = (1 - w) * self._b[:, :, k, 2] + w * self._b[:, :, k + 1, 2]
-        return self.map_from_grid_values(br, f'SCS Br at {radius:.2f}')
+            raise ValueError(f"radius must be within [{self.grid.r_inner}, "
+                             f"{self.grid.r_outer}] R_sun")
+        name = f'SCS Br at {radius:.2f}'
+        if self._br_centers is not None:
+            br = resample_layers(self._br_centers[..., np.newaxis], rg, np.array([rho]))[:, :, 0, 0]
+            return self._map_from_centers(br, name)
+        br = resample_layers(self._b[..., 2:], rg, np.array([rho]))[:, :, 0, 0]
+        return self.map_from_grid_values(br, name)
 
     @property
     def source_surface_br(self):

@@ -34,10 +34,10 @@ def scs(input):
 
     if inner.has_interior:
         grid2 = ShellGrid(ns, nphi, grid.layers_between(r_cs, r_out), r_cs, r_out)
-        grid1, b1, br_cusp = inner.interior(ns, nphi, grid.layers_between(1.0, r_cs))
+        grid1, b1, br_cusp, br_centers1 = inner.interior(ns, nphi, grid.layers_between(1.0, r_cs))
     else:
         grid2 = grid
-        grid1, b1, br_cusp = None, None, inner.br_cusp
+        grid1, b1, br_cusp, br_centers1 = None, None, inner.br_cusp, None
 
     br_unsigned = None
     if input.cusp_fit == 'vector':
@@ -53,7 +53,7 @@ def scs(input):
         b = np.empty(b1.shape[:2] + (len(rho), 3))
         b[:, :, below] = resample_layers(b1, grid1.rg, rho[below])
         b[:, :, ~below] = resample_layers(b2, grid2.rg, rho[~below])
-        region1 = ShellOutput(b1, None, None, grid1, input.map, unit=unit)
+        region1 = ShellOutput(b1, None, None, grid1, input.map, unit=unit, br_centers=br_centers1)
     else:
         b = b2
         region1 = None
