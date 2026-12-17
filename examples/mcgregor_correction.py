@@ -12,8 +12,8 @@ from magex_cs.utils import dipole_map, quadrupole_map
 
 R_OUTER = 10.0
 MODELS = {
-    '$r_i = r_{ss} = 2.5$': (2.5, 2.5),
-    '$r_i = 2.3$, $r_{ss} = 2.6$': (2.3, 2.6),
+    '$r_i = r_{ss} = 2.5 R_\\odot$': (2.5, 2.5),
+    '$r_i = 2.3$, $r_{ss} = 2.6 R_\\odot$': (2.3, 2.6),
 }
 
 nphi, ns = 180, 90
