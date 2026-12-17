@@ -56,26 +56,28 @@ for j, name in enumerate(('radial', 'vector')):
         ax.set_ylabel('Latitude [$\\degree$]')
         ax.set_ylim(-90, 90)
     axs[1, j].set_xlabel('Longitude [$\\degree$]')
-fig.colorbar(im_r, ax=axs[0], label=r'$(B_r^{\rm fit} - B_r^{\rm target}) / \max |B_r|$')
-fig.colorbar(im_t, ax=axs[1], label=r'$|\Delta B_t| / \max |B_t|$')
-fig.suptitle(f'Mismatch on the cusp surface ($r = {R_CUSP} R_\\odot$, $N = {NMAX}$)')
+fig.colorbar(im_r, ax=axs[0], label=r'$\Delta B_r / \max |B_{r,{\rm target}}|$')
+fig.colorbar(im_t, ax=axs[1], label=r'$|\Delta B_t| / \max |B_{t,{\rm target}}|$')
+fig.suptitle(f'Mismatch on the cusp surface ($r = {R_CUSP}~R_\\odot$, $N = {NMAX}$)')
 
 
 i = int(np.argmin(np.abs(lon - 100)))
 fig, axs = plt.subplots(3, 1, figsize=(8, 7.5), sharex=True, constrained_layout=True)
-labels = [r'$B_\phi$', r'$B_\theta$', r'$B_r$']
+labels = ['\\phi', '\\theta', 'r']
 crossings = lat[:-1][np.diff(np.sign(sheet[i])) != 0]
 for k, ax in enumerate(axs):
-    ax.plot(lat, target[i, :, k], 'k', lw=2, label='Target (reversed field below)')
-    ax.plot(lat, above['radial'][i, :, k], 'C0--', label='Radial fit')
-    ax.plot(lat, above['vector'][i, :, k], 'C3', label='Vector fit')
+    scale = np.abs(target[i, :, k]).max()
+    ax.plot(lat, target[i, :, k] / scale, 'k', lw=2, label='Target (reversed field below)')
+    ax.plot(lat, above['radial'][i, :, k] / scale, 'C0--', label='Radial fit')
+    ax.plot(lat, above['vector'][i, :, k] / scale, 'C3', label='Vector fit')
     for c in crossings:
-        ax.axvline(c, color='0.6', ls=':')
+        ax.axvline(c, color='0.6', ls=':', label='Current sheet crossing')
     ax.axhline(0, color='0.8', lw=0.5)
-    ax.set_ylabel(labels[k])
-axs[0].legend(loc='best', fontsize=8)
+    ax.set_ylabel(f'$B_{labels[k]} / \\max |B_{{{labels[k]},{{\\rm target}}}}|$')
+    ax.set_xlim(-90, 90)
+axs[0].legend(loc='best')
 axs[-1].set_xlabel('Latitude [$\\degree$]')
-fig.suptitle(f'Cut along longitude {lon[i]:.0f}$\\degree$; dotted lines mark the current sheet')
+fig.suptitle(f'Cut along longitude {lon[i]:.0f}$\\degree$')
 
 
 plt.show()
