@@ -6,7 +6,14 @@ If `sunkit_magex.pfss.grid.Grid` gained an ``r_inner`` argument, this subclass c
 import numpy as np
 from sunkit_magex.pfss.grid import Grid
 
-__all__ = ["ShellGrid"]
+__all__ = ["ShellGrid", "layers_between"]
+
+
+def layers_between(r_in, r_out, dr):
+    """
+    Number of radial cells, at least 2, of size ``dr`` in :math:`\\ln r` between ``r_in`` and ``r_out``.
+    """
+    return max(int(np.ceil(np.log(r_out / r_in) / dr)), 2)
 
 
 class ShellGrid(Grid):
@@ -33,6 +40,29 @@ class ShellGrid(Grid):
         super().__init__(ns, nphi, nr, r_outer)
         self.r_inner = float(r_inner)
         self.r_outer = float(r_outer)
+
+    def layers_between(self, r_in, r_out):
+        return layers_between(r_in, r_out, self.dr)
+
+    def unit_vectors(self):
+        phi, s = np.meshgrid(self.pg, self.sg, indexing='ij')
+        sin_th = np.sqrt(np.clip(1 - s**2, 0, None))
+        n = np.stack((
+            sin_th * np.cos(phi),
+            sin_th * np.sin(phi),
+            s,
+        ), axis=-1)
+        th_hat = np.stack((
+            s * np.cos(phi),
+            s * np.sin(phi),
+            -sin_th,
+        ), axis=-1)
+        ph_hat = np.stack((
+            -np.sin(phi),
+            np.cos(phi),
+            np.zeros_like(phi)
+        ), axis=-1)
+        return n, th_hat, ph_hat
 
     @property
     def rho_inner(self):

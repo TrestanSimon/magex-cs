@@ -15,21 +15,21 @@ gong_map = sunpy.map.Map(get_gong_map())
 gong_map = gong_map.resample([360, 180] * u.pix)
 pfss_out = pfss.pfss(pfss.Input(gong_map, nr=50, rss=2.5))
 
-scs_out = scs.scs(scs.Input.from_pfss(pfss_out, nr=60, r_outer=21.5))
+wsa_out = scs.scs(scs.Input.from_wsa(pfss_out, nr=60, r_outer=21.5))
 
-m = scs_out.source_surface_br
+m = wsa_out.source_surface_br
 fig = plt.figure(figsize=(10, 5))
 ax = fig.add_subplot(projection=m)
 m.plot(axes=ax, title="SCS $B_r$ at 21.5 $R_\\odot$")
 for c in pfss_out.source_surface_pils:
     ax.plot_coord(c, color='k', lw=1)
-for c in scs_out.current_sheet(21.5 * u.R_sun):
+for c in wsa_out.current_sheet(21.5 * u.R_sun):
     ax.plot_coord(c, color='tab:green', lw=1.5)
 plt.colorbar(ax.images[0], ax=ax, fraction=0.02)
 
 lon, lat = np.meshgrid(np.linspace(0, 360, 24, endpoint=False), np.linspace(-80, 80, 12))
-seeds = SkyCoord(lon.ravel() * u.deg, lat.ravel() * u.deg, 2.55 * u.R_sun, frame=scs_out.coordinate_frame)
-flines = scs_out.trace(ShellPerformanceTracer(), seeds)
+seeds = SkyCoord(lon.ravel() * u.deg, lat.ravel() * u.deg, 2.55 * u.R_sun, frame=wsa_out.coordinate_frame)
+flines = wsa_out.trace(ShellPerformanceTracer(), seeds)
 
 fig = plt.figure()
 ax = fig.add_subplot(projection='3d')

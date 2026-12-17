@@ -16,13 +16,5 @@ class Output(ShellOutput):
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None):
-        super().__init__(b, b_unsigned, footpoints, grid, input_map, unit, br_centers)
-
-    @property
-    def bg_unsigned(self):
-        raise NotImplementedError("A potential field has no reoriented (unsigned) field.")
-
-    @property
-    def footpoints(self):
-        raise NotImplementedError("Footpoints are only defined above the cusp surface.")
+    def __init__(self, b, grid, input_map, unit=None, br_centers=None):
+        super().__init__(b, grid, input_map, unit=unit, br_centers=br_centers)

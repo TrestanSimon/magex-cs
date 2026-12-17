@@ -23,4 +23,4 @@ def potential(input):
     """
     grid = input.grid
     b, br_c = shell_field(np.asarray(input.br, dtype=float), input.map.meta, 1.0, grid.r_outer, 0.0, grid.rg, outer='infinity')
-    return Output(b, None, None, grid, input.map, unit=input.map.unit, br_centers=br_c.transpose(1, 0, 2))
+    return Output(b, grid, input.map, unit=input.map.unit, br_centers=br_c.transpose(1, 0, 2))

@@ -6,6 +6,10 @@ from astropy.coordinates import SkyCoord
 
 import sunpy.map
 
+from magex_cs import tracing as _tracing
+from magex_cs.shell import resample_layers
+from magex_cs.utils import corners_to_centers
+
 __all__ = ["ShellOutput"]
 
 _MAG_CMAP = 'RdBu'
@@ -13,7 +17,7 @@ _MAG_CMAP = 'RdBu'
 
 class ShellOutput(_pfss.Output):
     r"""
-    Field in a spherical shell above a cusp surface.
+    A magnetic field on a `~magex_cs.grid.ShellGrid`.
 
     Subclasses `sunkit_magex.pfss.Output`.
 
@@ -30,12 +34,10 @@ class ShellOutput(_pfss.Output):
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None):
+    def __init__(self, b, grid, input_map, unit=None, br_centers=None):
         super().__init__(None, None, None, grid, input_map)
         self._b = b
         self._br_centers = br_centers
-        self._b_unsigned = b_unsigned
-        self._footpoints = footpoints
         self._unit = unit
 
     @property
@@ -46,12 +48,6 @@ class ShellOutput(_pfss.Output):
     @property
     def bg(self):
         out = self._b.view()
-        out.flags.writeable = False
-        return out * self.bunit
-
-    @property
-    def bg_unsigned(self):
-        out = self._b_unsigned.view()
         out.flags.writeable = False
         return out * self.bunit
 
@@ -69,11 +65,13 @@ class ShellOutput(_pfss.Output):
             raise NotImplementedError("B_r on cell centers not available for this input.")
         return self._br_centers * self.bunit
 
-    def _corner_to_center_map(self, grid_values, name):
+    def map_from_grid_values(self, grid_values, name):
         """
         Average a ``(nphi + 1, ns + 1)`` grid-point array to cell centers and wrap it in a map with the same WCS as the input.
         """
-        v = 0.25 * (grid_values[:-1, :-1] + grid_values[1:, :-1] + grid_values[:-1, 1:] + grid_values[1:, 1:])
+        return self._map_from_centers(corners_to_centers(grid_values), name)
+
+    def _map_from_centers(self, v, name):
         m = sunpy.map.Map((v.T, self.input_map.wcs))
         if 'bunit' in self.input_map.meta:
             m.meta['bunit'] = self.input_map.meta['bunit']
@@ -90,18 +88,21 @@ class ShellOutput(_pfss.Output):
         rho = np.log(radius.to_value(u.R_sun))
         rg = self.grid.rg
         if not rg[0] <= rho <= rg[-1]:
-            raise ValueError(f"radius must be within [{self.grid.r_inner}, {self.grid.r_outer}] R_sun")
-        k = min(int((rho - rg[0]) / self.grid.dr), self.grid.nr - 1)
-        w = (rho - rg[k]) / self.grid.dr
-        br = (1 - w) * self._b[:, :, k, 2] + w * self._b[:, :, k + 1, 2]
-        return self._corner_to_center_map(br, f'SCS Br at {radius:.2f}')
+            raise ValueError(f"radius must be within [{self.grid.r_inner}, "
+                             f"{self.grid.r_outer}] R_sun")
+        name = f'SCS Br at {radius:.2f}'
+        if self._br_centers is not None:
+            br = resample_layers(self._br_centers[..., np.newaxis], rg, np.array([rho]))[:, :, 0, 0]
+            return self._map_from_centers(br, name)
+        br = resample_layers(self._b[..., 2:], rg, np.array([rho]))[:, :, 0, 0]
+        return self.map_from_grid_values(br, name)
 
     @property
     def source_surface_br(self):
         """
         Radial field on the outer boundary of the SCS domain.
         """
-        return self._corner_to_center_map(self._b[:, :, -1, 2], 'SCS Br at outer boundary')
+        return self.map_from_grid_values(self._b[:, :, -1, 2], 'SCS Br at outer boundary')
 
     @u.quantity_input
     def current_sheet(self, radius: u.R_sun):
@@ -117,20 +118,22 @@ class ShellOutput(_pfss.Output):
         contours = measure.find_contours(m.data, 0)
         return [m.wcs.pixel_to_world(c[:, 1], c[:, 0]) for c in contours]
 
-    @property
-    def footpoints(self):
-        """
-        Footpoint of every grid point on the cusp surface, as a `~astropy.coordinates.SkyCoord` of shape ``(nphi + 1, ns + 1, nr + 1)``.
+    def _default_tracer(self):
+        return _tracing.ShellPerformanceTracer()
 
-        Returns
-        -------
-        astropy.coordinates.SkyCoord
-        """
-        f = self._footpoints
-        phi = np.arctan2(f[..., 1], f[..., 0]) * u.rad
-        lat = np.arcsin(np.clip(f[..., 2], -1, 1)) * u.rad
-        lon = phi + self._lon0 + 180 * u.deg
-        return SkyCoord(lon, lat, self.grid.r_inner * u.R_sun, frame=self.coordinate_frame)
+    def trace(self, tracer=None, seeds=None):
+        if seeds is None:
+            tracer, seeds = None, tracer
+        if seeds is None:
+            raise TypeError("trace() needs seeds")
+        if tracer is None:
+            tracer = self._default_tracer()
+        return super().trace(tracer, seeds)
+
+    def bvec_xyz(self, xyz):
+        xyz = np.atleast_2d(np.asarray(xyz, dtype=float))
+        rho, s, phi = _pfss.coords.cart2strum(*xyz.T)
+        return np.asarray(self._brgi(np.stack((phi, s, rho), axis=-1)), dtype=float) * self.bunit
 
     def _bTrace(self, t, coord, direction):
         x, y, z = coord
@@ -158,3 +161,37 @@ class ShellOutput(_pfss.Output):
             method='RK23', rtol=rtol, atol=atol, events=finish_integration
         )
         return res.y
+
+
+class SheetOutput(ShellOutput):
+    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None):
+        super().__init__(b, grid, input_map, unit=unit, br_centers=br_centers)
+        self._b_unsigned = b_unsigned
+        self._footpoints = footpoints
+        self._unsigned = None
+
+    @property
+    def bg_unsigned(self):
+        out = self._b_unsigned.view()
+        out.flags.writeable = False
+        return out * self.bunit
+
+    def unsigned(self):
+        if self._unsigned is None:
+            self._unsigned = ShellOutput(self.bg_unsigned.value, self.grid, self.input_map, unit=self.bunit)
+        return self._unsigned
+
+    @property
+    def footpoints(self):
+        """
+        Footpoint of every grid point on the cusp surface, as a `~astropy.coordinates.SkyCoord` of shape ``(nphi + 1, ns + 1, nr + 1)``.
+
+        Returns
+        -------
+        astropy.coordinates.SkyCoord
+        """
+        f = self._footpoints
+        phi = np.arctan2(f[..., 1], f[..., 0]) * u.rad
+        lat = np.arcsin(np.clip(f[..., 2], -1, 1)) * u.rad
+        lon = phi + self._lon0 + 180 * u.deg
+        return SkyCoord(lon, lat, self.grid.r_inner * u.R_sun, frame=self.coordinate_frame)
