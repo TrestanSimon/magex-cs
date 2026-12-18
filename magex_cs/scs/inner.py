@@ -1,10 +1,12 @@
 import numpy as np
 
-from magex_cs._input import check_current_scale
+from magex_cs._input import check_current_scale, validate_br_map
+from magex_cs.csss.input import check_cusp_radius
 from magex_cs.grid import ShellGrid
-from magex_cs.shell import resample_layers
+from magex_cs.output import ShellOutput
+from magex_cs.shell import photospheric_field, resample_layers
 
-__all__ = ["InnerField"]
+__all__ = ["InnerField", "inner_solution"]
 
 
 class InnerField:
@@ -27,10 +29,8 @@ class InnerField:
 
     @classmethod
     def from_cusp_br(cls, br, r_cusp):
-        from magex_cs._input import validate_br_map
         validate_br_map(br)
-        if not r_cusp > 1:
-            raise ValueError(f"r_cusp must be > 1, got {r_cusp}.")
+        check_cusp_radius(r_cusp)
         self = cls.__new__(cls)
         self.output = None
         self.r_cusp = float(r_cusp)
@@ -77,5 +77,12 @@ class InnerField:
     def br_cusp(self):
         if self._br_cusp is None:
             ns, nphi = self.map.data.shape
-            _, _, self._br_cusp = self.interior(ns, nphi, 2)
+            _, _, self._br_cusp, _ = self.interior(ns, nphi, 2)
         return self._br_cusp
+
+
+def inner_solution(br, nr, r_cusp, a=0.0):
+    validate_br_map(br)
+    check_cusp_radius(r_cusp)
+    grid, b, br_c = photospheric_field(br, nr, r_cusp, a)
+    return ShellOutput(b, grid, br, unit=br.unit, br_centers=br_c, a=a)

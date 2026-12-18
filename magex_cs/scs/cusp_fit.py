@@ -4,14 +4,16 @@ Spherical harmonics on the CEA grid, for fitting the field on the cusp surface.
 import numpy as np
 from scipy import fft, special
 
-__all__ = ["vector_fit_boundary"]
+from magex_cs.utils import corners_to_centers
+
+__all__ = ["cusp_K", "fit_cusp_vector", "schmidt_legendre", "synthesize", "vector_fit_boundary"]
 
 
 def schmidt_legendre(cth, nmax):
     cth = np.asarray(cth, dtype=float)
     res = special.assoc_legendre_p_all(nmax, nmax, cth, norm=True, diff_n=1)
     n = np.arange(nmax + 1).reshape((-1,) + (1,) * (cth.ndim + 1))
-    m = np.arange(nmax + 1).reshape((1,-1) + (1,) * cth.ndim)
+    m = np.arange(nmax + 1).reshape((1, -1) + (1,) * cth.ndim)
     f = (-1.0) ** m * np.sqrt(2 * (2 - (m == 0)) / (2 * n + 1))
     sth = np.sqrt(np.clip(1 - cth**2, 0, None))
     return f * res[0, :, :nmax + 1], -sth * f * res[1, :, :nmax + 1]
@@ -95,10 +97,8 @@ def vector_fit_boundary(b_top, br_cusp, grid, a, nmax, outer='radial'):
     """
     B_r just above the cusp surface from a least-squares fit to the reoriented vector field just below it.
     """
-    def centers(v):
-        return 0.25 * (v[:-1, :-1] + v[1:, :-1] + v[:-1, 1:] + v[1:, 1:]).T
-
-    bt, bp = centers(b_top[..., 1]), centers(b_top[..., 0])
+    bt = corners_to_centers(b_top[..., 1]).T
+    bp = corners_to_centers(b_top[..., 0]).T
     flip = np.where(br_cusp < 0, -1.0, 1.0)
     K = cusp_K(nmax, a, grid.r_inner, np.inf if outer == 'infinity' else grid.r_outer)
     g, h = fit_cusp_vector(flip * br_cusp, flip * bt, flip * bp, grid.sc, grid.pc, nmax, K)

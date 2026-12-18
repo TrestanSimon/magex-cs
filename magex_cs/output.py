@@ -34,11 +34,12 @@ class ShellOutput(_pfss.Output):
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, grid, input_map, unit=None, br_centers=None):
+    def __init__(self, b, grid, input_map, unit=None, br_centers=None, a=0.0):
         super().__init__(None, None, None, grid, input_map)
         self._b = b
         self._br_centers = br_centers
         self._unit = unit
+        self.a = float(a)
 
     @property
     def bunit(self):
@@ -164,8 +165,8 @@ class ShellOutput(_pfss.Output):
 
 
 class SheetOutput(ShellOutput):
-    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None):
-        super().__init__(b, grid, input_map, unit=unit, br_centers=br_centers)
+    def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None, a=0.0):
+        super().__init__(b, grid, input_map, unit=unit, br_centers=br_centers, a=a)
         self._b_unsigned = b_unsigned
         self._footpoints = footpoints
         self._unsigned = None
@@ -178,7 +179,7 @@ class SheetOutput(ShellOutput):
 
     def unsigned(self):
         if self._unsigned is None:
-            self._unsigned = ShellOutput(self.bg_unsigned.value, self.grid, self.input_map, unit=self.bunit)
+            self._unsigned = ShellOutput(self.bg_unsigned.value, self.grid, self.input_map, unit=self.bunit, a=self.a)
         return self._unsigned
 
     @property

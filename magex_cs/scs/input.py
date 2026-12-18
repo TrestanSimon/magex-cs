@@ -2,8 +2,9 @@
 import numpy as np
 
 from magex_cs._input import check_cusp_fit
-from magex_cs.grid import ShellGrid
-from magex_cs.scs.inner import InnerField
+from magex_cs.csss.input import check_cusp_radius
+from magex_cs.grid import ShellGrid, layers_between
+from magex_cs.scs.inner import InnerField, inner_solution
 
 __all__ = ["Input", "pfss_layers"]
 
@@ -74,11 +75,9 @@ class Input:
 
     @classmethod
     def from_schatten(cls, br, nr, r_cusp, r_outer=DEFAULT_R_OUTER, cusp_fit='vector', nmax_cusp=30, outer='infinity'):
-        from magex_cs import potential
-        if not 1 < r_cusp < r_outer:
-            raise ValueError(f"Need 1 < r_cusp < r_outer, got r_cusp={r_cusp}, r_outer={r_outer}")
-        nr_inner = max(int(np.ceil(nr * np.log(r_cusp) / np.log(r_outer))), 2)
-        inner = potential.potential(potential.Input(br, nr_inner, r_cusp))
+        check_cusp_radius(r_cusp, r_outer)
+        nr_inner = layers_between(1.0, r_cusp, np.log(r_outer) / nr)
+        inner = inner_solution(br, nr_inner, r_cusp)
         return cls(inner, nr, r_outer=r_outer, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp, outer=outer)
 
     @classmethod

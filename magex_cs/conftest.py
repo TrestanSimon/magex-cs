@@ -73,11 +73,12 @@ def pytest_generate_tests(metafunc):
         needs = marker.args if marker else ()
         names = [n for n, spec in MODELS.items() if all(getattr(spec, c) for c in needs)]
         if fixture == 'model':
+            on = metafunc.definition.get_closest_marker('on_cases')
+            cases = [c for c in CASES if on is None or c in on.args]
             params = [
-                pytest.param(
-                    (n, c), id=f'{n}-{c}', marks=[pytest.mark.remote_data]
-                    if c == 'gong' else []
-                ) for n in names for c in CASES
+                pytest.param((n, c), id=f'{n}-{c}',
+                marks=[pytest.mark.remote_data] if c == 'gong' else [])
+                for n in names for c in cases
             ]
         else:
             params = [pytest.param(n, id=n) for n in names]

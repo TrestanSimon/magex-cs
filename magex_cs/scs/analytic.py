@@ -24,7 +24,7 @@ def abs_cos_coefficients(lmax):
     return a
 
 
-def unsigned_dipole_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120):
+def unsigned_dipole_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120, a=0.0, coef=None):
     r"""
     Potential field of :math:`B_0|\cos\psi|` on the cusp surface.
 
@@ -39,20 +39,31 @@ def unsigned_dipole_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120):
     b0 : float
     lmax : int
         Highest Legendre degree kept.
+    a : float
+        Current scale length.
+    coef : numpy.ndarray, optional
+        Legendre coefficients of the cusp surface :math:`B_r` to use instead
+        of those of :math:`B_0|\cos\psi|` (``b0`` is then ignored).
 
     Returns
     -------
     br : numpy.ndarray
     bpsi : numpy.ndarray
     """
-    x = np.asarray(r, dtype=float) / r_cusp
-    R = r_outer / r_cusp
+    r = np.asarray(r, dtype=float)
+    x = (r + a) / (r_cusp + a)
+    R = (r_outer + a) / (r_cusp + a)
+    if coef is None:
+        coef = b0 * abs_cos_coefficients(lmax)
+    else:
+        coef = np.asarray(coef, dtype=float)
+        coef = np.pad(coef, (0, max(0, lmax + 1 - len(coef))))[:lmax + 1]
+    b0 = (r_cusp / (r_cusp + a)) ** 2
     mu = np.cos(psi)
     sin_psi = np.sin(psi)
-    a = abs_cos_coefficients(lmax)
-
-    br = a[0] / x**2
+    br = coef[0] / x**2
     bpsi = np.zeros(np.broadcast(x, mu).shape)
+    # Legendre recurrence; sin(psi) P_l'(cos psi) = l (P_{l-1} - mu P_l) / sin(psi)
     p_prev, p = np.ones_like(mu), mu.copy()
     with np.errstate(divide='ignore', invalid='ignore'):
         inv_sin = np.where(sin_psi > 1e-12, 1 / sin_psi, 0.0)
@@ -63,13 +74,14 @@ def unsigned_dipole_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120):
             continue
         sin_dp = lp * (p_prev - mu * p) * inv_sin
         q = R ** -(2 * lp + 1)
-        bl = a[lp] / (lp + 1 + lp * q)
+        bl = coef[lp] / (lp + 1 + lp * q)
         br = br + bl * ((lp + 1) * x ** -(lp + 2) + lp * q * x ** (lp - 1)) * p
         bpsi = bpsi + bl / x * (x ** -(lp + 1) - q * x ** lp) * sin_dp
-    return b0 * br, b0 * bpsi
+    s = (r + a) / r
+    return b0 * br * s**2, b0 * bpsi * s
 
 
-def dipole_scs_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120):
+def dipole_scs_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120, a=0.0, coef=None):
     r"""
     SCS field for the cusp surface field :math:`B_0\cos\psi`.
 
@@ -78,6 +90,6 @@ def dipole_scs_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120):
     br : numpy.ndarray
     bpsi : numpy.ndarray
     """
-    br, bpsi = unsigned_dipole_field(r, psi, r_cusp, r_outer, b0, lmax)
+    br, bpsi = unsigned_dipole_field(r, psi, r_cusp, r_outer, b0, lmax, a, coef)
     sign = np.where(np.cos(psi) >= 0, 1.0, -1.0)
     return sign * br, sign * bpsi

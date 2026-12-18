@@ -5,10 +5,10 @@ import astropy.units as u
 import sunpy.map
 
 from magex_cs.diagnostics import divergence_error, shell_flux
-from magex_cs.output import SheetOutput, ShellOutput
+from magex_cs.output import ShellOutput
 from magex_cs.tracing import SCSTracer
 
-__all__ = ["ShellOutput", "SheetOutput", "Output"]
+__all__ = ["Output"]
 
 
 class Output(ShellOutput):
@@ -29,10 +29,9 @@ class Output(ShellOutput):
     unit : astropy.units.Unit, optional
     """
     def __init__(self, b, grid, input_map, region1, region2, a, unit=None, outer='radial'):
-        super().__init__(b, grid, input_map, unit=unit)
+        super().__init__(b, grid, input_map, unit=unit, a=a)
         self.region1 = region1
         self.region2 = region2
-        self.a = a
         self.outer = outer
 
     def _default_tracer(self):

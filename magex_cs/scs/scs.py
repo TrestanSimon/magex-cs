@@ -12,13 +12,15 @@ from magex_cs.shell import resample_layers
 __all__ = ["scs"]
 
 
-def scs(input):
+def scs(input, output_class=Output):
     r"""
     Compute a Schatten current sheet (SCS) model.
 
     Parameters
     ----------
     input : magex_cs.scs.Input
+    output_class : type, optional
+        The class of the result, `magex_cs.scs.Output` or a subclass.
 
     Returns
     -------
@@ -45,7 +47,7 @@ def scs(input):
     b2, b2_unsigned, feet = reoriented_shell(br_cusp, meta, grid2, a, br_unsigned, input.outer)
 
     cusp_map = sunpy.map.Map((br_cusp, meta.copy()))
-    region2 = SheetOutput(b2, b2_unsigned, feet, grid2, cusp_map, unit=unit)
+    region2 = SheetOutput(b2, b2_unsigned, feet, grid2, cusp_map, unit=unit, a=a)
 
     rho = grid.rg
     if inner.has_interior:
@@ -53,9 +55,9 @@ def scs(input):
         b = np.empty(b1.shape[:2] + (len(rho), 3))
         b[:, :, below] = resample_layers(b1, grid1.rg, rho[below])
         b[:, :, ~below] = resample_layers(b2, grid2.rg, rho[~below])
-        region1 = ShellOutput(b1, grid1, input.map, unit=unit, br_centers=br_centers1)
+        region1 = ShellOutput(b1, grid1, input.map, unit=unit, br_centers=br_centers1, a=a)
     else:
         b = b2
         region1 = None
 
-    return Output(b, grid, input.map, region1, region2, a=a, unit=unit, outer=input.outer)
+    return output_class(b, grid, input.map, region1, region2, a=a, unit=unit, outer=input.outer)

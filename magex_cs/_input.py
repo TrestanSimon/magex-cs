@@ -7,7 +7,7 @@ import sunpy.map
 
 from magex_cs.grid import ShellGrid
 
-__all__ = ["validate_br_map"]
+__all__ = ["ShellInput", "check_cusp_fit", "check_cusp_radius", "check_current_scale", "validate_br_map"]
 
 
 def validate_br_map(br):
