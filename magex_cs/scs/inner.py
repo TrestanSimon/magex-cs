@@ -1,7 +1,6 @@
 import numpy as np
 
-from magex_cs._input import check_current_scale, validate_br_map
-from magex_cs.csss.input import check_cusp_radius
+from magex_cs._input import check_current_scale, check_cusp_radius, validate_br_map
 from magex_cs.grid import ShellGrid
 from magex_cs.output import ShellOutput
 from magex_cs.shell import photospheric_field, resample_layers
@@ -81,8 +80,8 @@ class InnerField:
         return self._br_cusp
 
 
-def inner_solution(br, nr, r_cusp, a=0.0):
+def inner_solution(br, nr, r_cusp, a=0.0, r_ss=None):
     validate_br_map(br)
     check_cusp_radius(r_cusp)
-    grid, b, br_c = photospheric_field(br, nr, r_cusp, a)
+    grid, b, br_c = photospheric_field(br, nr, r_cusp, a, r_ss)
     return ShellOutput(b, grid, br, unit=br.unit, br_centers=br_c, a=a)

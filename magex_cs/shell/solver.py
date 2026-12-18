@@ -5,7 +5,7 @@ from sunkit_magex import pfss as _pfss
 
 import sunpy.map
 
-from magex_cs.csss.input import check_current_scale, check_cusp_radius
+from magex_cs._input import check_current_scale, check_cusp_radius
 from magex_cs.grid import ShellGrid
 from magex_cs.shell.decaying import decaying_pfss
 
@@ -37,7 +37,7 @@ def eta(r, a):
     return (1 + a / r) ** 2
 
 
-def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=2):
+def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=None):
     r"""
     Solve for the Bogdan & Low field in the shell :math:`r_{in} \le r \le r_{out}`.
 
@@ -138,7 +138,7 @@ def resample_layers(b, src, dst):
     )
 
 
-def photospheric_field(br, nr, r_max, a=0.0):
+def photospheric_field(br, nr, r_max, a=0.0, r_source=None):
     r"""
     The field decaying to infinity that has the photospheric :math:`B_r` ``br``
     at :math:`r = 1`, on ``nr`` layers up to ``r_max``. It is the inner field
@@ -163,9 +163,16 @@ def photospheric_field(br, nr, r_max, a=0.0):
     """
     check_cusp_radius(r_max)
     check_current_scale(a)
+    if r_source is not None and r_source < r_max * (1 - 1e-12):
+        raise ValueError(f"r_source must be at least r_max={r_max}, got {r_source}.")
     ns, nphi = br.data.shape
     grid = ShellGrid(ns, nphi, nr, 1.0, r_max)
-    b, br_c = shell_field(
-        np.asarray(br.data, dtype=float), br.meta, 1.0, r_max, a, grid.rg, outer='infinity'
-    )
+    if r_source is None:
+        b, br_c = shell_field(
+            np.asarray(br.data, dtype=float), br.meta, 1.0, r_max, a, grid.rg, outer='infinity'
+        )
+    else:
+        b, br_c = shell_field(
+            np.asarray(br.data, dtype=float), br.meta, 1.0, r_source, a, grid.rg, outer='radial'
+        )
     return grid, b, br_c.transpose(1, 0, 2)

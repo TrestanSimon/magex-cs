@@ -8,12 +8,12 @@ from magex_cs.scs.scs import scs
 __all__ = ["scan_interface"]
 
 
-def scan_interface(br, r_interface, r_source_surface, nr=60, r_outer=DEFAULT_R_OUTER, reference=(2.5, 2.5), nr_pfss=40, outer='infinity'):
+def scan_interface(br, r_interface, r_source_surface, nr=60, r_outer=DEFAULT_R_OUTER, reference=(2.5, 2.5), nr_pfss=40):
     r_i = np.asarray(r_interface, dtype=float)
     r_b = np.asarray(r_source_surface, dtype=float)
 
     def run(ri, rb):
-        out = scs(Input.from_wsa_interface(br, nr, ri, rb, r_outer, nr_pfss, outer))
+        out = scs(Input.from_wsa_interface(br, nr, ri, rb, r_outer, nr_pfss))
         flux = (np.abs(out.br_map(r_outer * u.R_sun).data).mean() * 4 * np.pi * r_outer**2)
         jump = out.interface_current().data.mean()
         b_mag = np.linalg.norm(out.region1.bg.value[:, :, -1], axis=-1).mean()

@@ -14,7 +14,7 @@ __all__ = []
 BR_FLOOR = 0.05
 
 
-def reoriented_shell(br_cusp, meta, grid, a=0.0, br_unsigned=None, outer='radial'):
+def reoriented_shell(br_cusp, meta, grid, a=0.0, br_unsigned=None, r_ss=None):
     r"""
     Schatten (1971) current-sheet field above a cusp surface.
 
@@ -33,10 +33,27 @@ def reoriented_shell(br_cusp, meta, grid, a=0.0, br_unsigned=None, outer='radial
     """
     if br_unsigned is None:
         br_unsigned = np.abs(br_cusp)
-    b_unsigned, _ = shell_field(br_unsigned, meta, grid.r_inner, grid.r_outer, a, grid.rg, outer=outer, monopole=True)
+    if r_ss is None:
+        b_unsigned, _ = shell_field(br_unsigned, meta, grid.r_inner, grid.r_outer, a, grid.rg, outer='infinity', monopole=True)
+    else:
+        b_unsigned = _field_with_source_surface(br_unsigned, meta, grid, a, r_ss)
     feet = trace_footpoints(b_unsigned, grid)
     sign = footpoint_sign(br_cusp, grid, feet)
     return b_unsigned * sign[..., np.newaxis], b_unsigned, feet
+
+def _field_with_source_surface(br_unsigned, meta, grid, a, r_ss):
+    rho_ss = np.log(r_ss)
+    if r_ss >= grid.r_outer * (1 - 1e-12):
+        b, _ = shell_field(br_unsigned, meta, grid.r_inner, r_ss, a, grid.rg, outer='radial', monopole=True)
+        return b
+    inside = grid.rg <= rho_ss
+    rg = np.append(grid.rg[inside], rho_ss)
+    b_in, _ = shell_field(br_unsigned, meta, grid.r_inner, r_ss, a, rg, outer='radial', monopole=True)
+    b = np.zeros(b_in.shape[:2] + (len(grid.rg), 3))
+    b[:, :, inside] = b_in[:, :, :-1]
+    beyond = ~inside
+    b[:, :, beyond, 2] = b_in[:, :, -1:, 2] * (r_ss / np.exp(grid.rg[beyond])) ** 2
+    return b
 
 
 def _unit_vectors(grid):

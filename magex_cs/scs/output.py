@@ -28,11 +28,19 @@ class Output(ShellOutput):
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, grid, input_map, region1, region2, a, unit=None, outer='radial'):
-        super().__init__(b, grid, input_map, unit=unit, a=a)
+    def __init__(self, b, grid, input_map, region1, region2, a_inner, a_outer, r_ss=None, unit=None):
+        super().__init__(b, grid, input_map, unit=unit)
         self.region1 = region1
         self.region2 = region2
-        self.outer = outer
+        self.a_inner = float(a_inner)
+        self.a_outer = float(a_outer)
+        self.r_ss = None if r_ss is None else float(r_ss)
+
+    @property
+    def a(self):
+        if self.a_inner != self.a_outer:
+            raise ValueError("a differs below and above the cusp surface: use a_inner and a_outer.")
+        return self.a_inner
 
     def _default_tracer(self):
         return SCSTracer()
@@ -42,7 +50,7 @@ class Output(ShellOutput):
         return self.region2.grid.r_inner
 
     @property
-    def r_ss(self):
+    def r_outer(self):
         return self.grid.r_outer
 
     @property
@@ -85,7 +93,7 @@ class Output(ShellOutput):
         interior = np.s_[:-1, 1:-1]
         return {
             'parameters': {
-                'r_cusp': self.r_cusp, 'r_outer': self.r_ss, 'outer': self.outer, 'a': self.a
+                'r_cusp': self.r_cusp, 'r_outer': self.r_outer, 'r_ss': self.r_ss, 'a_inner': self.a_inner, 'a_outer': self.a_outer,
             },
             'open_flux': float(open_flux),
             'net_flux_fraction': float(flux[0] / open_flux),
@@ -114,11 +122,11 @@ class Output(ShellOutput):
     @u.quantity_input
     def br_map(self, radius: u.R_sun):
         r = radius.to_value(u.R_sun)
-        if r > self.r_ss:
-            if self.outer == 'infinity':
-                raise ValueError(f"The domain ends at {self.r_ss} R_sun; there is no source surface from which to extend a radial field.")
-            m = self.region2.br_map(self.r_ss * u.R_sun)
-            out = sunpy.map.Map((m.data * (self.r_ss / r) ** 2, m.meta))
+        if r > self.r_outer:
+            if self.r_ss is None:
+                raise ValueError(f"The domain ends at {self.r_outer} R_sun; there is no source surface from which to extend a radial field.")
+            m = self.region2.br_map(self.r_outer * u.R_sun)
+            out = sunpy.map.Map((m.data * (self.r_outer / r) ** 2, m.meta))
             out.plot_settings = m.plot_settings
             return out
         if self.region1 is None:

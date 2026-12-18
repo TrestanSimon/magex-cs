@@ -6,6 +6,8 @@ Used to test `magex_cs.scs.scs`.
 import numpy as np
 from numpy.polynomial import legendre
 
+from magex_cs.scs.cusp_fit import cusp_K
+
 __all__ = ["abs_cos_coefficients", "unsigned_dipole_field", "dipole_scs_field"]
 
 
@@ -93,3 +95,25 @@ def dipole_scs_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120, a=0.0, coef=None
     br, bpsi = unsigned_dipole_field(r, psi, r_cusp, r_outer, b0, lmax, a, coef)
     sign = np.where(np.cos(psi) >= 0, 1.0, -1.0)
     return sign * br, sign * bpsi
+
+
+def vector_fit_coefficients(r_cusp, r_ss, a, nmax, b0=1.0):
+    """
+    Legendre coefficients :math:`g_n` (``n <= nmax``) of :math:`B_r` just
+    above the cusp surface for ``cusp_fit='vector'``.
+    """
+    b_c = b0 * (1 + a) / (r_cusp**2 * (r_cusp + a))
+    t_c = b0 * (1 + a) / (2 * r_cusp * (r_cusp + a) ** 2)
+    b = b_c * abs_cos_coefficients(nmax)
+    nodes, weights = legendre.leggauss(nmax + 4)
+    mu, w = 0.5 * (nodes + 1), 0.5 * weights
+    t = np.zeros(nmax + 1)
+    for n in range(2, nmax + 1, 2):
+        c = np.zeros(n + 1)
+        c[n] = 1
+        dp = legendre.legval(mu, legendre.legder(c))
+        integral = 2 * np.sum(w * t_c * (1 - mu**2) * (-dp))
+        t[n] = (2 * n + 1) / (2 * n * (n + 1)) * integral
+    n = np.arange(nmax + 1)
+    K = cusp_K(nmax, a, r_cusp, r_ss)
+    return (b - K * n * (n + 1) * t) / (1 + K**2 * n * (n + 1))

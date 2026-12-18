@@ -39,7 +39,11 @@ class ShellOutput(_pfss.Output):
         self._b = b
         self._br_centers = br_centers
         self._unit = unit
-        self.a = float(a)
+        self._a = float(a)
+
+    @property
+    def a(self):
+        return self._a
 
     @property
     def bunit(self):

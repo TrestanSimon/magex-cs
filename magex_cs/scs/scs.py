@@ -28,7 +28,7 @@ def scs(input, output_class=Output):
     """
     grid = input.grid
     inner = input.inner
-    a = input.a
+    a_inner, a_outer, r_ss = input.a_inner, input.a_outer, input.r_ss
     meta = input.map.meta
     ns, nphi = input.map.data.shape
     r_cs, r_out = input.r_cusp, input.r_outer
@@ -43,11 +43,11 @@ def scs(input, output_class=Output):
 
     br_unsigned = None
     if input.cusp_fit == 'vector':
-        br_unsigned = vector_fit_boundary(b1[:, :, -1], br_cusp, grid2, a, input.nmax_cusp, input.outer)
-    b2, b2_unsigned, feet = reoriented_shell(br_cusp, meta, grid2, a, br_unsigned, input.outer)
+        br_unsigned = vector_fit_boundary(b1[:, :, -1], br_cusp, grid2, a_outer, input.nmax_cusp, r_ss)
+    b2, b2_unsigned, feet = reoriented_shell(br_cusp, meta, grid2, a_outer, br_unsigned, r_ss)
 
     cusp_map = sunpy.map.Map((br_cusp, meta.copy()))
-    region2 = SheetOutput(b2, b2_unsigned, feet, grid2, cusp_map, unit=unit, a=a)
+    region2 = SheetOutput(b2, b2_unsigned, feet, grid2, cusp_map, unit=unit, a=a_outer)
 
     rho = grid.rg
     if inner.has_interior:
@@ -55,9 +55,9 @@ def scs(input, output_class=Output):
         b = np.empty(b1.shape[:2] + (len(rho), 3))
         b[:, :, below] = resample_layers(b1, grid1.rg, rho[below])
         b[:, :, ~below] = resample_layers(b2, grid2.rg, rho[~below])
-        region1 = ShellOutput(b1, grid1, input.map, unit=unit, br_centers=br_centers1, a=a)
+        region1 = ShellOutput(b1, grid1, input.map, unit=unit, br_centers=br_centers1, a=a_inner)
     else:
         b = b2
         region1 = None
 
-    return output_class(b, grid, input.map, region1, region2, a=a, unit=unit, outer=input.outer)
+    return output_class(b, grid, input.map, region1, region2, a_inner=a_inner, a_outer=a_outer, r_ss=r_ss, unit=unit)

@@ -6,6 +6,7 @@ import astropy.units as u
 
 from magex_cs import scs
 from magex_cs.diagnostics import shell_flux
+from magex_cs.scs import analytic
 from magex_cs.utils import dipole_map, quadrupole_map
 
 R_CUSP = 2.5
@@ -18,16 +19,27 @@ def tilted():
     return scs.scs(scs.Input.from_schatten(dipole_map(30), NR, R_CUSP, R_OUTER))
 
 
+def test_inner_solution_without_currents_is_the_potential_field():
+    from magex_cs import potential
+    a = 0.0
+    m = dipole_map(30, 90, 45)
+    ref = potential.potential(potential.Input(m, 20, R_CUSP))
+    inner = scs.inner_solution(m, 20, R_CUSP)
+    assert ref.a == a
+    assert inner.a == a
+    np.testing.assert_array_equal(inner.bg.value, ref.bg.value)
+
+
 def test_scs_on_a_pfss_field_with_a_higher_source_surface():
+    # A PFSS inner field whose source surface is above the cusp surface:
+    # the field at the cusp surface is interpolated, and is not radial there.
     m = dipole_map(30, 90, 45)
     pfss_out = pfss.pfss(pfss.Input(m, 40, 4.0))
-    out = scs.scs(scs.Input.from_wsa(pfss_out, 30, r_cusp=R_CUSP, r_outer=R_OUTER, cusp_fit='vector', nmax_cusp=20))
+    out = scs.scs(scs.Input.from_pfss(pfss_out, 30, r_cusp=R_CUSP, r_outer=R_OUTER, cusp_fit='vector', nmax_cusp=20))
     assert out.r_cusp == R_CUSP
     assert np.all(np.isfinite(out.bg.value))
-
     top = out.region1.bg.value[:, :, -1]
     assert np.abs(top[..., :2]).max() > 0.05 * np.abs(top[..., 2]).max()
-
     rho = np.log(R_CUSP)
     k = np.searchsorted(pfss_out.grid.rg, rho) - 1
     w = (rho - pfss_out.grid.rg[k]) / (pfss_out.grid.rg[k + 1] - pfss_out.grid.rg[k])
@@ -77,12 +89,19 @@ def test_open_flux(tilted):
     assert np.ptp(flux[3:]) / flux[3:].mean() < 0.015
 
 
+def test_analytic_vector_coefficients_a0():
+    # K_n for a = 0 and an infinitely distant outer boundary is 1/(n+1).
+    from magex_cs.scs.cusp_fit import cusp_K
+    np.testing.assert_allclose(cusp_K(10, 0.0, 2.5, 1e9), 1 / (np.arange(11) + 1), rtol=1e-6)
+    assert analytic.vector_fit_coefficients(2.5, 15.0, 0.0, 10)[2] != 0
+
+
 def test_outer_infinity_is_not_radial_at_r_out():
     input_args = (dipole_map(30), NR, R_CUSP, R_OUTER)
     inf = scs.scs(scs.Input.from_schatten(*input_args))
-    rad = scs.scs(scs.Input.from_schatten(*input_args, outer='radial'))
-    assert inf.outer == 'infinity'
-    assert rad.outer == 'radial'
+    rad = scs.scs(scs.Input.from_photosphere(*input_args, r_ss=R_OUTER))
+    assert inf.r_ss is None
+    assert rad.r_ss == R_OUTER
 
     top = np.abs(inf.bg.value[..., -1, :2]).max()
     assert top > 5 * np.abs(rad.bg.value[..., -1, :2]).max()
@@ -128,3 +147,23 @@ def test_current_sheet_is_a_flux_surface():
     equator = np.argmin(np.abs(out.region2.grid.sg))
     assert out.region2.grid.sg[equator] == pytest.approx(0, abs=1e-12)
     assert np.abs(b[:, equator, :, 1]).max() < 1e-9 * np.abs(b).max()
+
+
+def test_source_surface_below_the_outer_edge_makes_the_field_radial_beyond_it():
+    m = dipole_map(30, 90, 45)
+    r_ss = 6.0
+    out = scs.scs(scs.Input.from_photosphere(m, 30, R_CUSP, R_OUTER, r_ss=r_ss))
+    assert out.r_ss == r_ss
+    assert out.r_outer == R_OUTER
+    r = np.exp(out.region2.grid.rg)
+    b = out.region2.bg.value
+    beyond = r > r_ss
+    assert beyond.any()
+    assert not beyond.all()
+    assert np.abs(b[:, :, beyond, :2]).max() < 1e-12 * np.abs(b).max()
+    ratio = b[:, :, beyond, 2] * r[beyond] ** 2
+    np.testing.assert_allclose(ratio, ratio[:, :, :1] * np.ones_like(ratio), rtol=1e-10, atol=1e-12)
+    ref = scs.scs(scs.Input.from_photosphere(m, 30, R_CUSP, r_ss, r_ss=r_ss))
+    k = np.searchsorted(r, r_ss) - 1
+    ref_br = ref.br_map(r[k] * u.R_sun).data
+    np.testing.assert_allclose(out.br_map(r[k] * u.R_sun).data, ref_br, atol=0.02 * np.abs(ref_br).max())

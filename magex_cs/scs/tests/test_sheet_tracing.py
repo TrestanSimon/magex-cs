@@ -19,7 +19,7 @@ R_CUSP, R_OUTER = 2.5, 15.0
 def wsa():
     ph = dipole_map(0, 180, 90)
     pf = pfss.pfss(pfss.Input(ph, 50, R_CUSP))
-    return scs.scs(scs.Input.from_wsa(pf, 80, r_outer=R_OUTER))
+    return scs.scs(scs.Input.from_pfss(pf, 80, r_outer=R_OUTER))
 
 
 def seeds_at(out, lat_deg, radius):

@@ -15,7 +15,7 @@ NR = 40
 @pytest.fixture(scope='module', params=[0, 30], ids=['aligned', 'tilted30'])
 def dipole_case(request):
     tilt = request.param
-    out = scs.scs(scs.Input.from_cusp_br(dipole_map(tilt), NR, R_CUSP, R_OUTER, outer='radial'))
+    out = scs.scs(scs.Input.from_cusp_br(dipole_map(tilt), NR, R_CUSP, R_OUTER, r_ss=R_OUTER))
     unsigned, cos_psi, S = scs_on_grid(out.grid, tilt, signed=False)
     return tilt, out, unsigned, cos_psi, S
 
@@ -72,7 +72,7 @@ def test_current_sheet_in_dipole_equator_cusp():
 @pytest.mark.parametrize('tilt', [0, 30])
 def test_infinity_outer_matches_analytic(tilt):
     out = scs.scs(scs.Input.from_cusp_br(dipole_map(tilt), NR, R_CUSP, R_OUTER))
-    assert out.outer == 'infinity'
+    assert out.r_ss is None
     expected, _, S = scs_on_grid(out.grid, tilt, signed=False, r_outer=np.inf)
     got = out.bg_unsigned.value
     keep = np.abs(S) < 0.98

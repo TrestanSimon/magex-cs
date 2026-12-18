@@ -3,6 +3,8 @@ import numpy as np
 from magex_cs.scs import analytic as scs_analytic
 from magex_cs.utils import dipole_axis
 
+__all__ = ["csss_on_grid", "dipole_on_grid", "potential_dipole_on_grid", "scs_on_grid"]
+
 
 def dipole_on_grid(grid, tilt_deg, field, r_factor=1.0):
     n, th_hat, ph_hat = grid.unit_vectors()
@@ -21,6 +23,12 @@ def dipole_on_grid(grid, tilt_deg, field, r_factor=1.0):
         np.broadcast_to(cos_psi[..., None], shape),
         np.broadcast_to(grid.sg[None, :, None], shape),
     )
+
+
+def csss_on_grid(grid, tilt_deg, a, above_cusp=False, cusp_fit='radial', r_cusp=2.5, r_ss=15.0):
+    def field(r, psi):
+        return scs_analytic.csss_dipole_field(r, psi, r_cusp, r_ss, a, cusp_fit=cusp_fit)
+    return dipole_on_grid(grid, tilt_deg, field, 1 + 1e-12 if above_cusp else 1.0)
 
 
 def scs_on_grid(grid, tilt_deg, signed, r_cusp=2.5, r_outer=21.5):

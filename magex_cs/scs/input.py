@@ -1,8 +1,7 @@
 
 import numpy as np
 
-from magex_cs._input import check_cusp_fit
-from magex_cs.csss.input import check_cusp_radius
+from magex_cs._input import check_current_scale, check_cusp_fit, check_cusp_radius
 from magex_cs.grid import ShellGrid, layers_between
 from magex_cs.scs.inner import InnerField, inner_solution
 
@@ -46,65 +45,84 @@ class Input:
         the tangential field is not matched. This is the WSA-style model (Wang & Sheeley 1988).
     nmax_cusp : int
         Highest harmonic degree of the ``''vector''`` fit. Default 30.
-    outer : {'infinity', 'radial'}
-        Outer condition of the field above the cusp surface.
-    a : float, optional
-        Current scale length of the field above the cusp surface. Default: that of ``inner``.
+    r_ss : float, optional
+        Source surface of the outer field, where its tangential field vanishes.
+    a_inner : float, optional
+        Current scale length of ``inner``, in solar radii. Default: ``inner.a`` is it has one, else 0.
+    a_outer : float, optional
+        Current scale length of the field above the cusp surface, in solar radii. Default: ``a_inner``.
     """
-    def __init__(self, inner, nr, r_cusp=None, r_outer=DEFAULT_R_OUTER, cusp_fit='vector', nmax_cusp=30, outer='infinity', *, a=None):
+    def __init__(self, inner, nr, r_cusp=None, r_outer=None, cusp_fit='vector', nmax_cusp=30, r_ss=None, *, a_inner=None, a_outer=None):
         if isinstance(inner, InnerField):
-            if r_cusp is not None or a is not None:
-                raise ValueError("r_cusp and a are set by the InnerField.")
+            if r_cusp is not None or a_inner is not None:
+                raise ValueError("r_cusp and a_inner are set by the InnerField.")
         else:
-            inner = InnerField(inner, r_cusp, a)
+            inner = InnerField(inner, r_cusp, a_inner)
+        if r_outer is None:
+            r_outer = DEFAULT_R_OUTER if r_ss is None else r_ss
         if not inner.r_cusp < r_outer:
             raise ValueError(f"Need r_cusp < r_outer, got r_cusp={inner.r_cusp}, r_outer={r_outer}.")
+        if r_ss is not None and not inner.r_cusp < r_ss <= r_outer * (1 + 1e-12):
+            raise ValueError(f'Need r_cusp < r_ss <= r_outer, got r_cusp={inner.r_cusp}, r_ss={r_ss}, r_outer={r_outer}')
 
+        a_outer = inner.a if a_outer is None else float(a_outer)
+        check_current_scale(a_outer)
         ns, nphi = inner.map.data.shape
         check_cusp_fit(cusp_fit, nmax_cusp, nphi)
-        if outer not in ('infinity', 'radial'):
-            raise ValueError("outer must be 'infinity' or 'radial'.")
         if cusp_fit == 'vector' and not inner.has_interior:
             raise ValueError("cusp_fit='vector' needs the field below the cusp surface.")
 
         self.inner = inner
         self.cusp_fit = cusp_fit
         self.nmax_cusp = int(nmax_cusp)
-        self.outer = outer
+        self.r_ss = None if r_ss is None else float(r_ss)
+        self.a_outer = a_outer
         self._grid = ShellGrid(ns, nphi, nr, inner.r_inner, r_outer)
 
     @classmethod
-    def from_schatten(cls, br, nr, r_cusp, r_outer=DEFAULT_R_OUTER, cusp_fit='vector', nmax_cusp=30, outer='infinity'):
+    def from_photosphere(cls, br, nr, r_cusp, r_outer=None, *, a_inner=0.0, r_ss_inner=None, a_outer=None, r_ss=None, cusp_fit='vector', nmax_cusp=30):
+        r""""""
+        if r_outer is None:
+            r_outer = DEFAULT_R_OUTER if r_ss is None else r_ss
         check_cusp_radius(r_cusp, r_outer)
         nr_inner = layers_between(1.0, r_cusp, np.log(r_outer) / nr)
-        inner = inner_solution(br, nr_inner, r_cusp)
-        return cls(inner, nr, r_outer=r_outer, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp, outer=outer)
+        if a_inner == 0 and r_ss_inner is not None and np.isclose(r_ss_inner, r_cusp):
+            nr_inner *= 2
+        inner = inner_solution(br, nr_inner, r_cusp, a_inner, r_ss_inner)
+        return cls(inner, nr, r_outer=r_outer, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp, r_ss=r_ss, a_outer=a_outer)
 
     @classmethod
-    def from_wsa(cls, pfss_output, nr, r_cusp=None, r_outer=DEFAULT_R_OUTER, cusp_fit='radial', nmax_cusp=30, outer='infinity'):
-        """
-        WSA model (Wang & Sheeley 1988), i.e., SCS from :math:`B_r` on the PFSS source surface.
-        """
-        return cls(pfss_output, nr, r_cusp, r_outer, cusp_fit, nmax_cusp, outer)
+    def from_schatten(cls, br, nr, r_cusp, r_outer=DEFAULT_R_OUTER, cusp_fit='vector', nmax_cusp=30):
+        return cls.from_photosphere(br, nr, r_cusp, r_outer, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp)
 
     @classmethod
-    def from_wsa_interface(cls, br, nr, r_interface=2.3, r_source_surface=2.6, r_outer=DEFAULT_R_OUTER, nr_pfss=40, outer='infinity'):
-        """
-        WSA model with an interface below the PFSS source surface (McGregor et al. 2008).
-        """
+    def from_wsa(cls, br, nr, r_cusp=2.5, r_outer=DEFAULT_R_OUTER, nmax_cusp=30):
+        return cls.from_photosphere(br, nr, r_cusp, r_outer, r_ss_inner=r_cusp, cusp_fit='radial', nmax_cusp=nmax_cusp)
+
+    @classmethod
+    def from_wsa_interface(cls, br, nr, r_interface=2.3, r_source_surface=2.6, r_outer=DEFAULT_R_OUTER, nr_pfss=40):
         from sunkit_magex import pfss
         if not 1 < r_interface <= r_source_surface:
             raise ValueError(f"Need 1 < r_interface <= r_source_surface, got {r_interface} and {r_source_surface}.")
         n = pfss_layers(r_interface, r_source_surface, nr_pfss)
         pfss_out = pfss.pfss(pfss.Input(br, n, r_source_surface))
-        return cls(pfss_out, nr, r_interface, r_outer, 'radial', outer=outer)
+        return cls(pfss_out, nr, r_interface, r_outer, 'radial')
 
     @classmethod
-    def from_cusp_br(cls, br, nr, r_cusp, r_outer=DEFAULT_R_OUTER, outer='infinity'):
+    def from_csss(cls, br, nr, r_cusp, r_ss, a, cusp_fit='vector', nmax_cusp=30):
+        check_cusp_radius(r_cusp, r_ss, 'r_ss')
+        return cls.from_photosphere(br, nr, r_cusp, r_ss, a_inner=a, a_outer=a, r_ss=r_ss, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp)
+
+    @classmethod
+    def from_pfss(cls, pfss_output, nr, r_cusp=None, r_outer=DEFAULT_R_OUTER, cusp_fit='radial', nmax_cusp=30, r_ss=None, a_outer=None):
+        return cls(pfss_output, nr, r_cusp, r_outer, cusp_fit, nmax_cusp, r_ss, a_outer=a_outer)
+
+    @classmethod
+    def from_cusp_br(cls, br, nr, r_cusp, r_outer=DEFAULT_R_OUTER, r_ss=None, a_outer=0.0):
         """
         SCS from :math:`B_r` on the cusp surface alone (a full-Sun CEA map).
         """
-        return cls(InnerField.from_cusp_br(br, r_cusp), nr, r_outer=r_outer, cusp_fit='radial', outer=outer)
+        return cls(InnerField.from_cusp_br(br, r_cusp), nr, r_outer=r_outer, cusp_fit='radial', r_ss=r_ss, a_outer=a_outer)
 
     @property
     def map(self):
@@ -129,5 +147,5 @@ class Input:
         return self._grid.r_outer
 
     @property
-    def a(self):
+    def a_inner(self):
         return self.inner.a

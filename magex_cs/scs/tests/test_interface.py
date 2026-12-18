@@ -26,7 +26,7 @@ def test_pfss_layers_puts_a_layer_near_the_interface(r_i, r_b):
 
 def test_equal_radii_is_the_usual_wsa_style_model(photosphere):
     out = scs.scs(scs.Input.from_wsa_interface(photosphere, NR, 2.5, 2.5, nr_pfss=40))
-    ref = scs.scs(scs.Input.from_wsa(pfss.pfss(pfss.Input(photosphere, 40, 2.5)), NR))
+    ref = scs.scs(scs.Input.from_pfss(pfss.pfss(pfss.Input(photosphere, 40, 2.5)), NR))
     np.testing.assert_allclose(out.bg.value, ref.bg.value, atol=1e-12)
 
 

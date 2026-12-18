@@ -16,7 +16,7 @@ NR = 40
 def test_pfss_inner_equals_cusp_only():
     ph = dipole_map(0)
     pfss_out = pfss.pfss(pfss.Input(sunpy.map.Map((2 * ph.data, ph.meta)), 30, R_CUSP))
-    full = scs.scs(scs.Input.from_wsa(pfss_out, NR, r_outer=R_OUTER))
+    full = scs.scs(scs.Input.from_pfss(pfss_out, NR, r_outer=R_OUTER))
     cusp_only = scs.scs(scs.Input.from_cusp_br(pfss_out.source_surface_br, full.region2.grid.nr, R_CUSP, R_OUTER))
     assert full.region1 is not None
     assert cusp_only.region1 is None
