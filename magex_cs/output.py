@@ -7,10 +7,9 @@ from astropy.coordinates import SkyCoord
 import sunpy.map
 
 from magex_cs import tracing as _tracing
-from magex_cs.shell import resample_layers
-from magex_cs.utils import corners_to_centers
+from magex_cs.grid import corners_to_centers, resample_layers
 
-__all__ = ["ShellOutput"]
+__all__ = ["ShellOutput", "SheetOutput"]
 
 _MAG_CMAP = 'RdBu'
 

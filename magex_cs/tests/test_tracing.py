@@ -8,8 +8,9 @@ from astropy.coordinates import SkyCoord
 import sunpy.map
 
 from magex_cs import scs
+from magex_cs.solver import solve
+from magex_cs.tests.maps import dipole_map
 from magex_cs.tracing import PythonTracer, ShellPerformanceTracer
-from magex_cs.utils import dipole_map
 
 R_CUSP = 2.5
 R_OUTER = 21.5
@@ -37,7 +38,6 @@ def test_tracing(pfss_scs, tracer):
         assert fl.polarity == np.sign(seed_lat.value)
         assert r.max() > 0.95 * R_OUTER
         assert r.min() <= 1.01 * R_CUSP + 1e-9
-        # Dipole field lines stay in their own hemisphere:
         assert np.all(np.sign(fl.coords.lat.value) == np.sign(seed_lat.value))
 
 
@@ -51,7 +51,6 @@ def test_get_bvec_and_footpoints(pfss_scs):
     feet = out.footpoints
     assert feet.shape == out.bg.shape[:3]
     np.testing.assert_allclose(feet.radius.to_value(u.R_sun), R_CUSP)
-    # Footpoints of the bottom layer match with grid points:
     np.testing.assert_allclose(
         np.sin(feet[:, 1:-1, 0].lat.to_value(u.rad)),
         np.broadcast_to(out.grid.sg[1:-1], feet[:, 1:-1, 0].shape),
@@ -60,3 +59,13 @@ def test_get_bvec_and_footpoints(pfss_scs):
     # Dipole field lines bend toward the equator:
     j = np.searchsorted(out.grid.sg, np.sin(np.deg2rad(20)))
     assert feet[0, j, -1].lat > np.arcsin(out.grid.sg[j]) * u.rad
+
+
+@pytest.mark.parametrize('tracer', [ShellPerformanceTracer(), PythonTracer()], ids=['performance', 'python'])
+def test_tracing_open_and_closed_lines_of_a_dipole(tracer):
+    out = solve(dipole_map(0), 60, 15.0)
+    lat = [80, 10, -10, -80] * u.deg
+    seeds = SkyCoord([0] * 4 * u.deg, lat, 1.01 * u.R_sun, frame=out.coordinate_frame)
+    flines = out.trace(tracer, seeds)
+    assert [fl.is_open for fl in flines] == [True, False, False, True]
+    assert [fl.polarity for fl in flines] == [1, 0, 0, -1]

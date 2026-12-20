@@ -7,9 +7,9 @@ The field in each shell comes from `magex_cs.shell.shell_field`.
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
-from magex_cs.shell import shell_field
+from magex_cs.solver import shell_field
 
-__all__ = []
+__all__ = ["footpoint_sign", "reoriented_shell", "trace_footpoints"]
 
 BR_FLOOR = 0.05
 
@@ -56,16 +56,7 @@ def _field_with_source_surface(br_unsigned, meta, grid, a, r_ss):
     return b
 
 
-def _unit_vectors(grid):
-    phi, s = np.meshgrid(grid.pg, grid.sg, indexing='ij')
-    sin_th = np.sqrt(np.clip(1 - s**2, 0, None))
-    n = np.stack((sin_th * np.cos(phi), sin_th * np.sin(phi), s), axis=-1)
-    th_hat = np.stack((s * np.cos(phi), s * np.sin(phi), -sin_th), axis=-1)
-    ph_hat = np.stack((-np.sin(phi), np.cos(phi), np.zeros_like(phi)), axis=-1)
-    return n, th_hat, ph_hat
-
-
-def _normalise(v):
+def _normalize(v):
     return v / np.linalg.norm(v, axis=-1, keepdims=True)
 
 
@@ -76,7 +67,7 @@ def _to_phi_s(v):
 
 
 def trace_footpoints(b, grid):
-    n, th_hat, ph_hat = _unit_vectors(grid)
+    n, th_hat, ph_hat = grid.unit_vectors()
     pts = (grid.pg, grid.sg)
     dr = grid.dr
 
@@ -93,13 +84,13 @@ def trace_footpoints(b, grid):
     t_lower = tangent(0)
     for k in range(grid.nr):
         t_upper = tangent(k + 1)
-        n_pred = _normalise(n - dr * t_upper)
+        n_pred = _normalize(n - dr * t_upper)
         t_mid = RegularGridInterpolator(pts, t_lower)(_to_phi_s(n_pred))
-        n_back = _normalise(n - 0.5 * dr * (t_upper + t_mid))
-        f = _normalise(RegularGridInterpolator(pts, feet[:, :, k])(_to_phi_s(n_back)))
+        n_back = _normalize(n - 0.5 * dr * (t_upper + t_mid))
+        f = _normalize(RegularGridInterpolator(pts, feet[:, :, k])(_to_phi_s(n_back)))
         # Pole rows are one physical point each.
-        f[:, 0] = _normalise(f[:, 0].mean(axis=0))
-        f[:, -1] = _normalise(f[:, -1].mean(axis=0))
+        f[:, 0] = _normalize(f[:, 0].mean(axis=0))
+        f[:, -1] = _normalize(f[:, -1].mean(axis=0))
         feet[:, :, k + 1] = f
         t_lower = t_upper
     return feet

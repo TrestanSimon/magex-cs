@@ -4,8 +4,9 @@ import pytest
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 
-from magex_cs import potential
-from magex_cs.tracing import ShellPerformanceTracer, grid_frame_skycoord, grid_frame_xyz
+from magex_cs.solver import solve
+from magex_cs.tests.maps import dipole_map
+from magex_cs.tracing import SCSTracer, ShellPerformanceTracer, grid_frame_skycoord, grid_frame_xyz
 
 
 @pytest.fixture(scope='module')
@@ -45,14 +46,28 @@ def test_default_tracer_of_a_shell_output(potential_out, seeds):
     assert potential_out._default_tracer().__class__ is ShellPerformanceTracer
 
 
-def test_tracer_can_still_be_given_first_or_by_keyword(scs_out, seeds):
-    lines = scs_out.trace(ShellPerformanceTracer(), seeds)
-    assert len(lines) == 2
-    assert len(scs_out.trace(seeds=seeds)) == 2
-    assert len(scs_out.trace(tracer=ShellPerformanceTracer(), seeds=seeds)) == 2
-    with pytest.raises(TypeError, match='seeds'):
-        scs_out.trace()
+def test_default_tracer_of_scs_and_csss(scs_out, csss_out, seeds):
+    for out in (scs_out, csss_out):
+        assert isinstance(out._default_tracer(), SCSTracer)
+        default = out.trace(seeds)
+        explicit = out.trace(SCSTracer(), seeds)
+        for a, b in zip(default, explicit):
+            np.testing.assert_array_equal(a.coords.radius.value, b.coords.radius.value)
 
 
-def test_potential_output_is_a_shell_output(potential_out):
-    assert isinstance(potential_out, potential.Output)
+@pytest.fixture(scope='module')
+def aligned_dipole():
+    return solve(dipole_map(0), 60, 15.0)
+
+
+def test_br_map_and_the_source_surface_map(aligned_dipole):
+    out = aligned_dipole
+    assert np.abs(out.br_map(1 * u.R_sun).data - dipole_map(0).data).max() < 0.03
+    assert out.source_surface_br.data.shape == dipole_map(0).data.shape
+
+
+def test_current_sheet_is_the_polarity_inversion_line(aligned_dipole):
+    for r in (2, 8) * u.R_sun:
+        sheets = aligned_dipole.current_sheet(r)
+        assert len(sheets) == 1
+        assert np.abs(sheets[0].lat.to_value(u.deg)).max() < 1.3

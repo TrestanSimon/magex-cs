@@ -1,7 +1,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from magex_cs import potential, scs
+from magex_cs import scs
+from magex_cs.solver import solve
 
 __all__ = [
     "CASES",
@@ -79,12 +80,12 @@ class ModelSpec:
         regions = [
             Region(
                 'above the cusp surface',
-                out.region2, unsigned=True, above_cusp=True, curl_free=self.curl_free_above, decays=self.decays
+                out.region_outer, unsigned=True, above_cusp=True, curl_free=self.curl_free_above, decays=self.decays
             )
         ]
-        if out.region1 is not None:
+        if out.region_inner is not None:
             regions.append(
-                Region('below the cusp surface', out.region1, curl_free=self.curl_free_below)
+                Region('below the cusp surface', out.region_inner, curl_free=self.curl_free_below)
             )
         return regions
 
@@ -99,7 +100,7 @@ def _nmax(photosphere):
 MODELS = {spec.name: spec for spec in (
     ModelSpec(
         'potential',
-        lambda m: potential.potential(potential.Input(m, NR, R_OUTER)),
+        lambda m: solve(m, NR, R_OUTER),
         has_sheet=False
     ),
     ModelSpec(

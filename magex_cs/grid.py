@@ -6,7 +6,7 @@ If `sunkit_magex.pfss.grid.Grid` gained an ``r_inner`` argument, this subclass c
 import numpy as np
 from sunkit_magex.pfss.grid import Grid
 
-__all__ = ["ShellGrid", "layers_between"]
+__all__ = ["corners_to_centers", "ShellGrid", "layers_between", "resample_layers"]
 
 
 def layers_between(r_in, r_out, dr):
@@ -89,3 +89,23 @@ class ShellGrid(Grid):
     @property
     def rg(self):
         return np.linspace(self.rho_inner, self.rho_outer, self.nr + 1)
+
+
+def resample_layers(b, src, dst):
+    """
+    Linearly interpolate ``b`` from coordinates ``src`` to ``dst``.
+    """
+    dst = np.clip(dst, src[0], src[-1])
+    k = np.clip(np.searchsorted(src, dst) - 1, 0, len(src) - 2)
+    w = (dst - src[k]) / (src[k + 1] - src[k])
+    return (
+        b[:, :, k] * (1 - w)[None, None, :, None] +
+        b[:, :, k + 1] * w[None, None, :, None]
+    )
+
+
+def corners_to_centers(v):
+    """
+    Average a grid-point array to cell centers.
+    """
+    return 0.25 * (v[:-1, :-1] + v[1:, :-1] + v[:-1, 1:] + v[1:, 1:])

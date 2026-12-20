@@ -2,15 +2,17 @@ import warnings
 
 import numpy as np
 from sunkit_magex import pfss as _pfss
+from sunkit_magex.pfss.pfss import _A_diag, _als_alp, _eigh
 
 import sunpy.map
 
-from magex_cs._input import check_current_scale, check_cusp_radius
-from magex_cs.grid import ShellGrid
-from magex_cs.shell.decaying import decaying_pfss
+from magex_cs._checks import check_current_scale, check_cusp_radius, validate_br_map
+from magex_cs.grid import ShellGrid, resample_layers
+from magex_cs.output import ShellOutput
 
-__all__ = ["shell_field", "resample_layers", "photospheric_field"]
+__all__ = ["solve", "shell_field", "decaying_pfss", "eta"]
 
+#: Fewest radial layers to fall back to before giving up on an overflow.
 MIN_LAYERS = 20
 
 
@@ -125,54 +127,73 @@ def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', mo
     )
 
 
-def resample_layers(b, src, dst):
+def decaying_pfss(input):
     """
-    Linearly interpolate ``b`` from coordinates ``src`` to ``dst``.
-    """
-    dst = np.clip(dst, src[0], src[-1])
-    k = np.clip(np.searchsorted(src, dst) - 1, 0, len(src) - 2)
-    w = (dst - src[k]) / (src[k + 1] - src[k])
-    return (
-        b[:, :, k] * (1 - w)[None, None, :, None] +
-        b[:, :, k + 1] * w[None, None, :, None]
-    )
-
-
-def photospheric_field(br, nr, r_max, a=0.0, r_source=None):
-    r"""
-    The field decaying to infinity that has the photospheric :math:`B_r` ``br``
-    at :math:`r = 1`, on ``nr`` layers up to ``r_max``. It is the inner field
-    of the SCS and CSSS models, a Bogdan & Low field that reduces to a potential
-    field when ``a = 0``.
-
-    Parameters
-    ----------
-    br : sunpy.map.GenericMap
-        A map that has passed `magex_cs._input.validate_br_map`.
-    nr : int
-    r_max : float
-        Radius at which the output stops, in solar radii
-    a : float
-        Current scale length, in solar radii.
+    Like `sunkit_magex.pfss.pfss`, but the field decays to infinity.
 
     Returns
     -------
-    grid : magex_cs.grid.ShellGrid
-    b : numpy.ndarray
-    br_centers : numpy.ndarray
+    ~sunkit_magex.pfss.Output
     """
-    check_cusp_radius(r_max)
+    grid = input.grid
+    nr, ns, nphi = grid.nr, grid.ns, grid.nphi
+    ds, dp, dr = grid.ds, grid.dp, grid.dr
+    grid.rg, grid.rc
+    sg, sc = grid.sg, grid.sc
+
+    k = np.arange(nr + 1)
+    Fp = sg * 0
+    Fp[1:-1] = np.sqrt(1 - sg[1:-1]**2) / (np.arcsin(sc[1:]) - np.arcsin(sc[:-1])) * dp
+    Vg = Fp / ds / dp
+    Fs = (np.arcsin(sg[1:]) - np.arcsin(sg[:-1])) / np.sqrt(1 - sc**2) / dp
+    Uc = Fs / ds / dp
+
+    brt = np.fft.rfft(input.br, axis=1).astype(np.complex128)
+
+    A = np.zeros((ns, ns))
+    for j in range(ns - 1):
+        A[j, j + 1] = -Vg[j + 1]
+        A[j + 1, j] = A[j, j + 1]
+    mu = 4 * np.sin(np.pi * np.fft.fftfreq(nphi))**2
+    psi = np.zeros((nr + 1, ns, nphi), dtype='complex')
+    e1 = np.exp(dr)
+    fact = np.sinh(dr) * (e1 - 1)
+
+    for m in range(nphi // 2 + 1):
+        A = _A_diag(A, ns, Vg, Uc, mu, m)
+        lam, Q = _eigh(A)
+        Q = Q.astype(np.complex128)
+        Flm = 0.5 * (1 + e1 + lam * fact)
+        ffm = e1 / (Flm + np.sqrt(Flm**2 - e1))
+        with np.errstate(divide='ignore', invalid='ignore'):
+            cd = (Q.T @ brt[:, m]) / lam
+        if m == 0:
+            cd[0] = 0  # l = 0, m = 0: dropped
+        psir = cd[None, :] * ffm[None, :] ** k[:, None]
+        psi[:, :, m] = psir @ Q.T
+        if m > 0:
+            psi[:, :, nphi - m] = np.conj(psi[:, :, m])
+
+    psi = np.real(np.fft.ifft(psi, axis=2))
+    alr = np.zeros((nphi + 1, ns + 1, nr))
+    als = np.zeros((nphi + 1, ns, nr + 1))
+    alp = np.zeros((nphi, ns + 1, nr + 1))
+    als, alp = _als_alp(nr, nphi, Fs, psi, Fp, als, alp)
+    return _pfss.Output(alr, als, alp, grid, input.map)
+
+
+def solve(br, nr, r_outer, a=0.0, r_ss=None):
+    r"""
+    The field that has the photospheric :math:`B_r` ``br`` at :math:`r = 1`, from there to
+    ``r_outer``, and either decays to infinity or is radial at a source surface.
+    """
+    validate_br_map(br)
+    check_cusp_radius(r_outer)
     check_current_scale(a)
-    if r_source is not None and r_source < r_max * (1 - 1e-12):
-        raise ValueError(f"r_source must be at least r_max={r_max}, got {r_source}.")
+    if r_ss is not None and r_ss < r_outer * (1 - 1e-12):
+        raise ValueError(f'r_ss must be at least r_outer={r_outer}, got {r_ss}')
     ns, nphi = br.data.shape
-    grid = ShellGrid(ns, nphi, nr, 1.0, r_max)
-    if r_source is None:
-        b, br_c = shell_field(
-            np.asarray(br.data, dtype=float), br.meta, 1.0, r_max, a, grid.rg, outer='infinity'
-        )
-    else:
-        b, br_c = shell_field(
-            np.asarray(br.data, dtype=float), br.meta, 1.0, r_source, a, grid.rg, outer='radial'
-        )
-    return grid, b, br_c.transpose(1, 0, 2)
+    grid = ShellGrid(ns, nphi, nr, 1.0, r_outer)
+    r_solve, outer = (r_outer, 'infinity') if r_ss is None else (r_ss, 'radial')
+    b, br_c = shell_field(np.asarray(br.data, dtype=float), br.meta, 1.0, r_solve, a, grid.rg, outer=outer)
+    return ShellOutput(b, grid, br, unit=br.unit, br_centers=br_c.transpose(1, 0, 2), a=a)

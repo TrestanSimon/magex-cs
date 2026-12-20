@@ -5,8 +5,8 @@ import astropy.units as u
 
 import sunpy.map
 
+from magex_cs.tests.maps import quadrupole_map
 from magex_cs.tests.models import CASES, MODELS, Model
-from magex_cs.utils import quadrupole_map
 
 NPHI, NS = 96, 48
 

@@ -1,17 +1,18 @@
 
 import numpy as np
 
-from magex_cs._input import check_current_scale, check_cusp_fit, check_cusp_radius
+from magex_cs._checks import check_current_scale, check_cusp_fit, check_cusp_radius
 from magex_cs.grid import ShellGrid, layers_between
-from magex_cs.scs.inner import InnerField, inner_solution
+from magex_cs.scs.inner import InnerField
+from magex_cs.solver import solve
 
-__all__ = ["Input", "pfss_layers"]
+__all__ = ["Input"]
 
 #: Default outer radius, in solar radii (0.1 AU)
 DEFAULT_R_OUTER = 21.5
 
 
-def pfss_layers(r_interface, r_source_surface, n_min=40):
+def _pfss_layers(r_interface, r_source_surface, n_min=40):
     r"""
     Number of radial cells for a PFSS solution (uniform in :math:`\ln r` from 1 to `r_source_surface`)
     that puts a layer closest to ``r_interface``, searcing from ``n_min`` to ``2 * n_min``.
@@ -24,7 +25,7 @@ def pfss_layers(r_interface, r_source_surface, n_min=40):
 
 class Input:
     r"""
-    Input to the Schatten current sheet (SCS) model.
+    Input to the two-region field model of Schatten (1971) given the inner field.
 
     Parameters
     ----------
@@ -48,7 +49,7 @@ class Input:
     r_ss : float, optional
         Source surface of the outer field, where its tangential field vanishes.
     a_inner : float, optional
-        Current scale length of ``inner``, in solar radii. Default: ``inner.a`` is it has one, else 0.
+        Current scale length of ``inner``, in solar radii. Default: ``inner.a`` if it has one, else 0.
     a_outer : float, optional
         Current scale length of the field above the cusp surface, in solar radii. Default: ``a_inner``.
     """
@@ -81,14 +82,13 @@ class Input:
 
     @classmethod
     def from_photosphere(cls, br, nr, r_cusp, r_outer=None, *, a_inner=0.0, r_ss_inner=None, a_outer=None, r_ss=None, cusp_fit='vector', nmax_cusp=30):
-        r""""""
         if r_outer is None:
             r_outer = DEFAULT_R_OUTER if r_ss is None else r_ss
         check_cusp_radius(r_cusp, r_outer)
         nr_inner = layers_between(1.0, r_cusp, np.log(r_outer) / nr)
         if a_inner == 0 and r_ss_inner is not None and np.isclose(r_ss_inner, r_cusp):
             nr_inner *= 2
-        inner = inner_solution(br, nr_inner, r_cusp, a_inner, r_ss_inner)
+        inner = solve(br, nr_inner, r_cusp, a_inner, r_ss_inner)
         return cls(inner, nr, r_outer=r_outer, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp, r_ss=r_ss, a_outer=a_outer)
 
     @classmethod
@@ -104,7 +104,7 @@ class Input:
         from sunkit_magex import pfss
         if not 1 < r_interface <= r_source_surface:
             raise ValueError(f"Need 1 < r_interface <= r_source_surface, got {r_interface} and {r_source_surface}.")
-        n = pfss_layers(r_interface, r_source_surface, nr_pfss)
+        n = _pfss_layers(r_interface, r_source_surface, nr_pfss)
         pfss_out = pfss.pfss(pfss.Input(br, n, r_source_surface))
         return cls(pfss_out, nr, r_interface, r_outer, 'radial')
 

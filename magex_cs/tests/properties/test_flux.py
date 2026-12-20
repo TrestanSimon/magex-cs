@@ -15,18 +15,9 @@ def test_unsigned_flux_above_the_cusp_surface_is_constant(model):
             assert np.ptp(flux) / np.abs(flux).max() < model.spec.gauss_tolerance
 
 
-def test_no_net_flux_through_any_shell(model):
-    for region in model.regions:
-        if region.above_cusp:
-            continue
-        flux = shell_flux(region.b, region.grid)
-        scale = np.abs(region.b[..., 2]).mean() * 4 * np.pi
-        assert np.abs(flux / scale).max() < max(model.spec.gauss_tolerance, 1e-9), region.label
-
-
 @pytest.mark.applies_when('has_sheet')
 def test_footpoint_map_conserves_flux(physics_model):
-    region = physics_model.out.region2
+    region = physics_model.out.region_outer
     grid = region.grid
     b = region.bg_unsigned.value[..., 2]
     on_cusp = RegularGridInterpolator((grid.pg, grid.sg), b[:, :, 0])

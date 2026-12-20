@@ -1,7 +1,7 @@
 import importlib
 
 from magex_cs import scs
-from magex_cs.utils import dipole_map
+from magex_cs.tests.maps import dipole_map
 
 scs_module = importlib.import_module('magex_cs.scs.scs')
 

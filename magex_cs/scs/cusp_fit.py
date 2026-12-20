@@ -4,12 +4,21 @@ Spherical harmonics on the CEA grid, for fitting the field on the cusp surface.
 import numpy as np
 from scipy import fft, special
 
-from magex_cs.utils import corners_to_centers
+from magex_cs.grid import corners_to_centers
 
-__all__ = ["cusp_K", "fit_cusp_vector", "schmidt_legendre", "synthesize", "vector_fit_boundary"]
+__all__ = ["cusp_K", "fit_cusp_vector", "schmidt_legendre", "harmonic_series", "vector_fit_boundary"]
 
 
 def schmidt_legendre(cth, nmax):
+    r"""
+    Schmidt semi-normalized :math:`P_n^m(\cos\theta)` and
+    :math:`dP_n^m/d\theta` for :math:`0 \le m \le n \le n_{max}`.
+
+    Returns
+    -------
+    P, dP : numpy.ndarray
+        Shape ``(nmax + 1,  nmax + 1) + cth.shape``, indexed ``[n, m]``.
+    """
     cth = np.asarray(cth, dtype=float)
     res = special.assoc_legendre_p_all(nmax, nmax, cth, norm=True, diff_n=1)
     n = np.arange(nmax + 1).reshape((-1,) + (1,) * (cth.ndim + 1))
@@ -36,6 +45,21 @@ def _longitude_sums(f, pc, nmax):
 def fit_cusp_vector(br, bt, bp, sc, pc, nmax, K):
     """
     Least-squares fit.
+
+    Parameters
+    ----------
+    br, bt, bp : numpy.ndarray
+        Field on cell centers, shape ``(ns, nphi)``.
+    sc, pc : numpy.ndarray
+    nmax : int
+        Must be less than ``nphi / 2``.
+    K : numpy.ndarray
+        :math:`K_n`, length ``nmax + 1``.
+
+    Returns
+    -------
+    g, h : numpy.ndarray
+        Shape ``(nmax + 1, nmax + 1)``, indexed ``[n, m]``.
     """
     if 2 * nmax >= len(pc):
         raise ValueError("nmax must be less than half the number of longitudes.")
@@ -73,7 +97,11 @@ def fit_cusp_vector(br, bt, bp, sc, pc, nmax, K):
     return g, h
 
 
-def synthesize(g, h, sc, pc):
+def harmonic_series(g, h, sc, pc):
+    r"""
+    :math:`\sum_{n,m} P_n^m(\cos\theta)(g\cos m\phi + h\sin m\phi)`
+    on the cell centers, shape ``(ns, nphi)``.
+    """
     nmax = g.shape[0] - 1
     phi0 = _check_longitudes(pc)
     P, _ = schmidt_legendre(sc, nmax)
@@ -88,6 +116,9 @@ def synthesize(g, h, sc, pc):
 
 
 def cusp_K(nmax, a, r_cusp, r_ss):
+    r"""
+    :math:`K_n`.
+    """
     n = np.arange(nmax + 1, dtype=float)
     q = ((r_cusp + a) / (r_ss + a)) ** (2 * n + 1)
     return (1 - q) * r_cusp / (r_cusp + a) / ((n + 1) + n * q)
@@ -102,4 +133,4 @@ def vector_fit_boundary(b_top, br_cusp, grid, a, nmax, outer='radial'):
     flip = np.where(br_cusp < 0, -1.0, 1.0)
     K = cusp_K(nmax, a, grid.r_inner, np.inf if outer == 'infinity' else grid.r_outer)
     g, h = fit_cusp_vector(flip * br_cusp, flip * bt, flip * bp, grid.sc, grid.pc, nmax, K)
-    return synthesize(g, h, grid.sc, grid.pc)
+    return harmonic_series(g, h, grid.sc, grid.pc)

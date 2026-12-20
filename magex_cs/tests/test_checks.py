@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from magex_cs._input import ShellInput, check_current_scale, check_cusp_fit, check_cusp_radius, validate_br_map
-from magex_cs.utils import dipole_map
+from magex_cs._checks import check_current_scale, check_cusp_fit, check_cusp_radius, validate_br_map
+from magex_cs.tests.maps import dipole_map
 
 
 def test_rejects_non_finite():
@@ -15,16 +15,6 @@ def test_rejects_non_finite():
 def test_rejects_non_map():
     with pytest.raises(ValueError, match='sunpy Map'):
         validate_br_map(np.zeros((90, 180)))
-
-
-def test_shell_input_copies_the_map_and_builds_the_grid():
-    m = dipole_map(0, 40, 20)
-    inp = ShellInput(m, 10, 5.0)
-    assert inp.map is not m
-    np.testing.assert_array_equal(inp.br, m.data)
-    assert (inp.grid.ns, inp.grid.nphi, inp.grid.nr) == (20, 40, 10)
-    assert inp.grid.r_inner == 1.0
-    assert inp.grid.r_outer == 5.0
 
 
 def test_check_helpers():

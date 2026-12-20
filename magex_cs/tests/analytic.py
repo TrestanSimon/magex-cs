@@ -1,14 +1,12 @@
-r"""
-Analytic SCS solution for a dipole-like cusp surface field.
-
-Used to test `magex_cs.scs.scs`.
+"""
+Analytic solutions.
 """
 import numpy as np
 from numpy.polynomial import legendre
 
 from magex_cs.scs.cusp_fit import cusp_K
 
-__all__ = ["abs_cos_coefficients", "unsigned_dipole_field", "dipole_scs_field"]
+__all__ = ["abs_cos_coefficients", "unsigned_dipole_field", "dipole_scs_field", "vector_fit_coefficients", "csss_dipole_field", "decaying_dipole_field"]
 
 
 def abs_cos_coefficients(lmax):
@@ -65,7 +63,6 @@ def unsigned_dipole_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120, a=0.0, coef
     sin_psi = np.sin(psi)
     br = coef[0] / x**2
     bpsi = np.zeros(np.broadcast(x, mu).shape)
-    # Legendre recurrence; sin(psi) P_l'(cos psi) = l (P_{l-1} - mu P_l) / sin(psi)
     p_prev, p = np.ones_like(mu), mu.copy()
     with np.errstate(divide='ignore', invalid='ignore'):
         inv_sin = np.where(sin_psi > 1e-12, 1 / sin_psi, 0.0)
@@ -117,3 +114,24 @@ def vector_fit_coefficients(r_cusp, r_ss, a, nmax, b0=1.0):
     n = np.arange(nmax + 1)
     K = cusp_K(nmax, a, r_cusp, r_ss)
     return (b - K * n * (n + 1) * t) / (1 + K**2 * n * (n + 1))
+
+
+def csss_dipole_field(r, psi, r_cusp, r_ss, a, b0=1.0, lmax=120, cusp_fit='radial', nmax_cusp=30):
+    r = np.asarray(r, dtype=float)
+    br_in, bpsi_in = decaying_dipole_field(r, psi, a, b0)
+    b_cusp = b0 * (1 + a) / (r_cusp**2 * (r_cusp + a))
+    coef = None
+    if cusp_fit == 'vector':
+        coef = vector_fit_coefficients(r_cusp, r_ss, a, nmax_cusp, b0)
+        lmax = nmax_cusp
+    r_out = np.maximum(r, r_cusp)
+    br_out, bpsi_out = dipole_scs_field(r_out, psi, r_cusp, r_ss, b_cusp, lmax, a, coef)
+    below = r <= r_cusp
+    return np.where(below, br_in, br_out), np.where(below, bpsi_in, bpsi_out)
+
+
+def decaying_dipole_field(r, psi, a=0.0, b0=1.0):
+    r = np.asarray(r, dtype=float)
+    br = b0 * (1 + a) * np.cos(psi) / (r**2 * (r + a))
+    bpsi = b0 * (1 + a) * np.sin(psi) / (2 * r * (r + a) ** 2)
+    return br, bpsi
