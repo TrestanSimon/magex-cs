@@ -9,19 +9,19 @@ import astropy.units as u
 from magex_cs import scs
 from magex_cs.diagnostics import shell_flux
 from magex_cs.tests.maps import dipole_map, quadrupole_map
+from magex_cs.tests.models import scs_of
 
-R_CUSP = 2.5
-R_OUTER = 21.5
-NPHI, NS, NR = 180, 90, 40
+R_CUSP, R_OUTER = 2.5, 15.0
+NR = 60
 
 
 @pytest.fixture(scope='module')
 def tilted():
-    return scs.scs(scs.Input.from_schatten(dipole_map(30), NR, R_CUSP, R_OUTER))
+    return scs_of('from_schatten', 30, NR, R_CUSP, R_OUTER)
 
 
 def test_inner_field_is_a_potential_field_not_radial_at_cusp(tilted):
-    b = tilted.region_inner.bg.value[..., -1, :]
+    b = tilted.region1.bg.value[..., -1, :]
     bt = np.hypot(b[..., 0], b[..., 1])
     assert np.abs(bt).max() > 0.2 * np.abs(b[..., 2]).max()
 
@@ -55,7 +55,7 @@ def _signed_flux_drift(fit, n):
     """
     m = quadrupole_map(30, 45 * n, 22 * n)
     out = scs.scs(scs.Input.from_schatten(m, 15 * n, R_CUSP, R_OUTER, cusp_fit=fit, nmax_cusp=min(30, 45 * n // 2 - 1)))
-    region = out.region_outer
+    region = out.region2
     flux = shell_flux(region.bg.value, region.grid)
     scale = np.abs(region.bg.value[..., 2]).mean() * 4 * np.pi * R_CUSP**2
     return np.abs(flux - flux[0]).max() / scale, flux[0] / scale
@@ -82,9 +82,9 @@ def test_vector_fit_flux_imbalance_is_small():
 
 def test_current_sheet_is_a_flux_surface():
     out = scs.scs(scs.Input.from_schatten(dipole_map(0, 90, 44), 30, R_CUSP, R_OUTER))
-    b = out.region_outer.bg_unsigned.value
-    equator = np.argmin(np.abs(out.region_outer.grid.sg))
-    assert out.region_outer.grid.sg[equator] == pytest.approx(0, abs=1e-12)
+    b = out.region2.bg_unsigned.value
+    equator = np.argmin(np.abs(out.region2.grid.sg))
+    assert out.region2.grid.sg[equator] == pytest.approx(0, abs=1e-12)
     assert np.abs(b[:, equator, :, 1]).max() < 1e-9 * np.abs(b).max()
 
 
@@ -94,8 +94,8 @@ def test_source_surface_below_the_outer_edge_makes_the_field_radial_beyond_it():
     out = scs.scs(scs.Input.from_photosphere(m, 30, R_CUSP, R_OUTER, r_ss=r_ss))
     assert out.r_ss == r_ss
     assert out.r_outer == R_OUTER
-    r = np.exp(out.region_outer.grid.rg)
-    b = out.region_outer.bg.value
+    r = np.exp(out.region2.grid.rg)
+    b = out.region2.bg.value
     beyond = r > r_ss
     assert beyond.any()
     assert not beyond.all()
@@ -122,7 +122,7 @@ def test_vector_fit_differs_from_radial_fit():
     out = scs.scs(scs.Input.from_schatten(*input_args))
     wsa = scs.scs(scs.Input.from_schatten(*input_args, cusp_fit='radial'))
     d = np.abs(
-        out.region_outer.bg_unsigned.value[..., 0, 2] -
-        wsa.region_outer.bg_unsigned.value[..., 0, 2]
+        out.region2.bg_unsigned.value[..., 0, 2] -
+        wsa.region2.bg_unsigned.value[..., 0, 2]
     ).max()
-    assert d > 0.01 * np.abs(wsa.region_outer.bg_unsigned.value[..., 0, 2]).max()
+    assert d > 0.01 * np.abs(wsa.region2.bg_unsigned.value[..., 0, 2]).max()

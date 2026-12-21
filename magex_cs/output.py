@@ -9,14 +9,14 @@ import sunpy.map
 from magex_cs import tracing as _tracing
 from magex_cs.grid import corners_to_centers, resample_layers
 
-__all__ = ["ShellOutput", "SheetOutput"]
+__all__ = ["RegionOutput", "SheetOutput"]
 
 _MAG_CMAP = 'RdBu'
 
 
-class ShellOutput(_pfss.Output):
+class RegionOutput(_pfss.Output):
     r"""
-    A magnetic field on a `~magex_cs.grid.ShellGrid`.
+    A magnetic field on a `~magex_cs.grid.RegionGrid`.
 
     Subclasses `sunkit_magex.pfss.Output`.
 
@@ -28,7 +28,7 @@ class ShellOutput(_pfss.Output):
         The potential field of :math:`|B_r|` (before polarity is restored).
     footpoints : numpy.ndarray
         Unit vectors of each grid point's footpoint on the cusp surface, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
-    grid : magex_cs.grid.ShellGrid
+    grid : magex_cs.grid.RegionGrid
     input_map : sunpy.map.GenericMap
         Cusp surface radial field.
     unit : astropy.units.Unit, optional
@@ -71,7 +71,8 @@ class ShellOutput(_pfss.Output):
 
     def map_from_grid_values(self, grid_values, name):
         """
-        Average a ``(nphi + 1, ns + 1)`` grid-point array to cell centers and wrap it in a map with the same WCS as the input.
+        Average a ``(nphi + 1, ns + 1)`` grid-point array to cell centers
+        and wrap it in a map with the same WCS as the input.
         """
         return self._map_from_centers(corners_to_centers(grid_values), name)
 
@@ -106,7 +107,7 @@ class ShellOutput(_pfss.Output):
         """
         Radial field on the outer boundary of the SCS domain.
         """
-        return self.map_from_grid_values(self._b[:, :, -1, 2], 'SCS Br at outer boundary')
+        return self.map_from_grid_values(self._b[:, :, -1, 2], 'Br at outer boundary')
 
     @u.quantity_input
     def current_sheet(self, radius: u.R_sun):
@@ -140,8 +141,7 @@ class ShellOutput(_pfss.Output):
         return np.asarray(self._brgi(np.stack((phi, s, rho), axis=-1)), dtype=float) * self.bunit
 
     def _bTrace(self, t, coord, direction):
-        x, y, z = coord
-        rho, s, phi = _pfss.coords.cart2strum(x, y, z)
+        rho, s, phi = _pfss.coords.cart2strum(*coord)
         if (rho < self.grid.rho_inner) or (rho > self.grid.rho_outer):
             return np.array([0, 0, 0])
         b1 = self._brgi(np.stack((phi, s, rho)))[0]
@@ -167,7 +167,7 @@ class ShellOutput(_pfss.Output):
         return res.y
 
 
-class SheetOutput(ShellOutput):
+class SheetOutput(RegionOutput):
     def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None, a=0.0):
         super().__init__(b, grid, input_map, unit=unit, br_centers=br_centers, a=a)
         self._b_unsigned = b_unsigned
@@ -182,13 +182,14 @@ class SheetOutput(ShellOutput):
 
     def unsigned(self):
         if self._unsigned is None:
-            self._unsigned = ShellOutput(self.bg_unsigned.value, self.grid, self.input_map, unit=self.bunit, a=self.a)
+            self._unsigned = RegionOutput(self.bg_unsigned.value, self.grid, self.input_map, unit=self.bunit, a=self.a)
         return self._unsigned
 
     @property
     def footpoints(self):
         """
-        Footpoint of every grid point on the cusp surface, as a `~astropy.coordinates.SkyCoord` of shape ``(nphi + 1, ns + 1, nr + 1)``.
+        Footpoint of every grid point on the cusp surface, as a
+        `~astropy.coordinates.SkyCoord` of shape ``(nphi + 1, ns + 1, nr + 1)``.
 
         Returns
         -------

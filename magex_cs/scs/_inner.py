@@ -1,12 +1,10 @@
 import numpy as np
 
 from magex_cs._checks import check_current_scale, check_cusp_radius, validate_br_map
-from magex_cs.grid import ShellGrid, resample_layers
-
-__all__ = ["InnerField"]
+from magex_cs.grid import RegionGrid, resample_layers
 
 
-class InnerField:
+class _InnerField:
     """
     Field of an inner solution, evaluated on the cusp surface and below.
     """
@@ -54,7 +52,7 @@ class InnerField:
         top_matches = np.isclose(src[-1], np.log(self.r_cusp), atol=1e-12)
         if top_matches:
             nr = out.grid.nr
-        grid = ShellGrid(ns, nphi, nr, 1.0, self.r_cusp)
+        grid = RegionGrid(ns, nphi, nr, 1.0, self.r_cusp)
         b_src = np.asarray(out.bg.to_value(self.unit), dtype=float)
         try:
             br_src = out.bc[0]

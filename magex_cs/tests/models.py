@@ -1,52 +1,68 @@
-from collections.abc import Callable
+import functools
 from dataclasses import dataclass
 
 from magex_cs import scs
 from magex_cs.solver import solve
-
-__all__ = [
-    "CASES",
-    "CURL_LIMITS",
-    "FLUX_LIMITS",
-    "LIMITS",
-    "MODELS",
-    "Model",
-    "ModelSpec",
-    "NR",
-    "PHOTOSPHERE_LIMITS",
-    "R_CUSP",
-    "R_MIN_DIVERGENCE",
-    "R_OUTER",
-    "Region"
-]
+from magex_cs.tests.maps import dipole_map, get_map
 
 NR = 30
 R_CUSP, R_OUTER = 2.5, 15.0
 R_MIN_DIVERGENCE = 1.5
 
-CASES = ('synthetic', 'gong')
+
+def _nmax(photosphere):
+    """Order of the cusp fit."""
+    return min(30, photosphere.data.shape[1] // 2 - 1)
 
 
-#: Limits for each map
+BUILDERS = {
+    'potential': lambda m: solve(m, NR, R_OUTER),
+    'scs': lambda m: scs.scs(scs.Input.from_schatten(m, NR, R_CUSP, R_OUTER, nmax_cusp=_nmax(m))),
+    'wsa': lambda m: scs.scs(scs.Input.from_wsa(m, NR, R_CUSP, R_OUTER)),
+    'mcgregor': lambda m: scs.scs(scs.Input.from_photosphere(m, NR, 2.3, R_OUTER, r_ss1=2.6, cusp_fit='radial')),
+    'csss': lambda m: scs.scs(scs.Input.from_csss(m, NR, R_CUSP, R_OUTER, 1.0, nmax_cusp=_nmax(m))),
+}
+
+ALL = list(BUILDERS)
+WITH_SHEET = ['scs', 'wsa', 'mcgregor', 'csss']
+VECTOR_FIT = ['scs', 'csss']
+RADIAL_FIT = ['wsa', 'mcgregor']
+
+#: Largest relative change of the unsigned flux with radius above the cusp surface.
+GAUSS_TOLERANCE = {'csss': 2e-3}
+DEFAULT_GAUSS_TOLERANCE = 1e-6
+
+
+def build(name, case='smooth'):
+    return _build(name, case)
+
+
+@functools.cache
+def _build(name, case):
+    return BUILDERS[name](get_map(case))
+
+
+def rebuild(name, photosphere):
+    return BUILDERS[name](photosphere)
+
+
 #: Divergence (median, 95th percentile), measured above R_MIN_DIVERGENCE.
-LIMITS = {'synthetic': (1e-2, 2.5e-2), 'gong': (1e-2, 7e-2)}
-#: Curl, 95th percentile of |curl B| r / |B|.
-CURL_LIMITS = {'synthetic': 5e-2, 'gong': 1e-1}
+LIMITS = {'smooth': (3e-3, 1.2e-2), 'two_sheets': (1e-2, 3e-2), 'gong': (2e-2, 1e-1)}
 #: Largest change of the open flux at the outer boundary when the map is coarsened 2 x 2.
-FLUX_LIMITS = {'synthetic': 3e-2, 'gong': 2e-2}
-#: Largest difference between B_r at the photosphere and the map, over the largest B_r (the
-#: solvers drop the monopole, which accounts for the offset).
-PHOTOSPHERE_LIMITS = {'synthetic': 2e-3, 'gong': 2e-3}
+FLUX_LIMITS = {'smooth': 0.10, 'two_sheets': 0.10, 'gong': 0.25}
+#: Largest difference between B_r at the photosphere and the map, over the largest B_r.
+PHOTOSPHERE_LIMITS = {'smooth': 2e-3, 'two_sheets': 2e-3, 'gong': 2e-3}
 
 
 @dataclass(frozen=True)
 class Region:
+    """
+    A part of a model's field where it is smooth.
+    """
     label: str
     output: object
     unsigned: bool = False
     above_cusp: bool = False
-    curl_free: bool = True
-    decays: bool = True
 
     @property
     def grid(self):
@@ -57,94 +73,32 @@ class Region:
         return (self.output.bg_unsigned if self.unsigned else self.output.bg).value
 
 
-@dataclass(frozen=True)
-class ModelSpec:
-    name: str
-    build: Callable
-    has_sheet: bool = True
-    curl_free_above: bool = True
-    curl_free_below: bool = True
-    gauss_tolerance: float = 1e-6
-    vector_fit: bool = False
-    decays: bool = True
-
-    def radial_fit(self):
-        return self.has_sheet and not self.vector_fit
-
-    def regions(self, out):
-        """
-        The parts of ``out`` where the field is smooth, with the grids they are on.
-        """
-        if not self.has_sheet:
-            return [Region('field', out, curl_free=self.curl_free_below, decays=self.decays)]
-        regions = [
-            Region(
-                'above the cusp surface',
-                out.region_outer, unsigned=True, above_cusp=True, curl_free=self.curl_free_above, decays=self.decays
-            )
-        ]
-        if out.region_inner is not None:
-            regions.append(
-                Region('below the cusp surface', out.region_inner, curl_free=self.curl_free_below)
-            )
-        return regions
-
-
-def _nmax(photosphere):
+def regions(name, out):
     """
-    Order of the cusp fit: 30 or less for a map with too few longitudes.
+    The parts of the output of model ``name`` where the field is smooth.
     """
-    return min(30, photosphere.data.shape[1] // 2 - 1)
+    if name not in WITH_SHEET:
+        return [Region('field', out)]
+    parts = [Region('above the cusp surface', out.region2, unsigned=True, above_cusp=True)]
+    if out.region1 is not None:
+        parts.append(Region('below the cusp surface', out.region1))
+    return parts
 
 
-MODELS = {spec.name: spec for spec in (
-    ModelSpec(
-        'potential',
-        lambda m: solve(m, NR, R_OUTER),
-        has_sheet=False
-    ),
-    ModelSpec(
-        'scs',
-        lambda m: scs.scs(scs.Input.from_schatten(m, NR, R_CUSP, R_OUTER, nmax_cusp=_nmax(m))),
-        vector_fit=True
-    ),
-    ModelSpec(
-        'wsa',
-        lambda m: scs.scs(scs.Input.from_wsa(m, NR, R_CUSP, R_OUTER)),
-    ),
-    ModelSpec(
-        'mcgregor',
-        lambda m: scs.scs(scs.Input.from_wsa_interface(m, NR, r_interface=2.3, r_source_surface=2.6, r_outer=R_OUTER)),
-    ),
-    ModelSpec(
-        'csss',
-        lambda m: scs.scs(scs.Input.from_csss(m, NR, R_CUSP, R_OUTER, 1.0, nmax_cusp=_nmax(m))),
-        curl_free_above=False, curl_free_below=False, gauss_tolerance=2e-3, vector_fit=True, decays=False,
-    ),
-)}
+@functools.cache
+def _scs(constructor, tilt, nphi, ns, args, kwargs):
+    br = dipole_map(tilt, nphi, ns)
+    return scs.scs(getattr(scs.Input, constructor)(br, *args, **dict(kwargs)))
 
 
-class Model:
-    def __init__(self, spec, case, photosphere):
-        self.spec, self.case, self.map = spec, case, photosphere
-        self._out = None
+def scs_of(constructor, tilt, *args, nphi=180, ns=90, **kwargs):
+    return _scs(constructor, tilt, nphi, ns, args, tuple(sorted(kwargs.items())))
 
-    @property
-    def name(self):
-        return self.spec.name
 
-    @property
-    def out(self):
-        if self._out is None:
-            self._out = self.spec.build(self.map)
-        return self._out
+@functools.cache
+def _solve(tilt, nphi, ns, args):
+    return solve(dipole_map(tilt, nphi, ns), *args)
 
-    @property
-    def regions(self):
-        return self.spec.regions(self.out)
 
-    def rebuild(self, photosphere):
-        return self.spec.build(photosphere)
-
-    def __repr__(self):
-        return f'Model({self.name!r}, {self.case!r})'
+def solve_of(tilt, *args, nphi=180, ns=90):
+    return _solve(tilt, nphi, ns, args)

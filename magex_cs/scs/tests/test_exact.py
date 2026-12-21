@@ -4,8 +4,9 @@ import pytest
 import astropy.units as u
 
 from magex_cs import scs
+from magex_cs.scs._cusp_fit import cusp_K
 from magex_cs.tests import analytic
-from magex_cs.tests.helpers import csss_on_grid, scs_on_grid
+from magex_cs.tests.analytic import csss_on_grid, scs_on_grid
 from magex_cs.tests.maps import dipole_map
 
 R_CS = R_CUSP = 2.5
@@ -29,15 +30,15 @@ def case(request):
     a, tilt, fit = request.param
     out = scs.scs(scs.Input.from_csss(dipole_map(tilt), NR, R_CS, R_SS, a, cusp_fit=fit))
     regions = {}
-    for name in ('region_inner', 'region_outer'):
+    for name in ('region1', 'region2'):
         reg = getattr(out, name)
         regions[name] = (reg,) + csss_on_grid(
-            reg.grid, tilt, a, above_cusp=name == 'region_outer', cusp_fit=fit
+            reg.grid, tilt, a, above_cusp=name == 'region2', cusp_fit=fit
         )
     return a, tilt, out, regions, fit
 
 
-@pytest.mark.parametrize('name', ['region_inner', 'region_outer'])
+@pytest.mark.parametrize('name', ['region1', 'region2'])
 def test_field_matches_analytic(case, name):
     reg, expected, cos_psi, S = case[3][name]
     fit = case[4]
@@ -47,12 +48,12 @@ def test_field_matches_analytic(case, name):
         scale = np.abs(expected[:, :, k, 2]).max()
         err = np.abs(got[:, :, k] - expected[:, :, k])[keep[:, :, k]].max() / scale
         near_cusp = np.exp(reg.grid.rg[k]) < 1.1 * R_CS
-        tol = 0.04 if (fit == 'vector' and name == 'region_outer' and near_cusp) else 0.012
+        tol = 0.04 if (fit == 'vector' and name == 'region2' and near_cusp) else 0.012
         assert err < tol, (name, k, err)
 
 
 def test_polarity_above_cusp(case):
-    reg, _, cos_psi, _ = case[3]['region_outer']
+    reg, _, cos_psi, _ = case[3]['region2']
     sign = np.sign(reg.bg.value[..., 2])
     bg_unsigned = reg.bg_unsigned.value
     # The vector fit makes the unsigned field point inward just above the
@@ -68,7 +69,7 @@ def test_output_grid_samples_regions(case):
     expected, cos_psi, S = csss_on_grid(out.grid, tilt, a, cusp_fit=fit)
     keep = (np.abs(S) < 0.98) & (np.abs(cos_psi) > 0.05)
     if fit == 'vector':
-        keep &= (np.exp(out.grid.rg) > out.region_outer.grid.r_inner * 1.1) | (np.exp(out.grid.rg) < R_CS)
+        keep &= (np.exp(out.grid.rg) > out.region2.grid.r_inner * 1.1) | (np.exp(out.grid.rg) < R_CS)
     err = np.abs(out.bg.value[..., 2] - expected[..., 2])
     scale = np.abs(expected[..., 2]).max(axis=(0, 1))
     rel = [
@@ -82,18 +83,18 @@ def test_output_grid_samples_regions(case):
 def test_matches_analytic_dipole_vector_fit(r_ss):
     tilt = 30
     out = scs.scs(scs.Input.from_photosphere(dipole_map(tilt), NR, R_CUSP, R_OUT, nmax_cusp=30, r_ss=r_ss))
-    for name, tol in (('region_inner', 0.012), ('region_outer', 0.012)):
+    for name, tol in (('region1', 0.012), ('region2', 0.012)):
         reg = getattr(out, name)
         expected, cos_psi, S = csss_on_grid(
             reg.grid, tilt, 0.0,
-            above_cusp=name == 'region_outer',
+            above_cusp=name == 'region2',
             cusp_fit='vector',
             r_ss=np.inf if r_ss is None else r_ss
         )
         keep = (np.abs(S) < 0.98) & (np.abs(cos_psi) > 0.05)
         got = reg.bg.value
         for k in range(reg.grid.nr + 1):
-            if name == 'region_outer' and np.exp(reg.grid.rg[k]) < 1.3 * R_CUSP:
+            if name == 'region2' and np.exp(reg.grid.rg[k]) < 1.3 * R_CUSP:
                 continue  # the vector fit rings next to the kinks here
             scale = np.abs(expected[:, :, k, 2]).max()
             err = np.abs(got[:, :, k] - expected[:, :, k])[keep[:, :, k]].max() / scale
@@ -102,7 +103,6 @@ def test_matches_analytic_dipole_vector_fit(r_ss):
 
 def test_analytic_vector_coefficients_a0():
     # K_n for a = 0 and an infinitely distant outer boundary is 1/(n+1).
-    from magex_cs.scs.cusp_fit import cusp_K
     np.testing.assert_allclose(cusp_K(10, 0.0, 2.5, 1e9), 1 / (np.arange(11) + 1), rtol=1e-6)
     assert analytic.vector_fit_coefficients(2.5, 15.0, 0.0, 10)[2] != 0
 

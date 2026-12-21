@@ -1,14 +1,15 @@
-"""
-Synthetic maps for testing.
-"""
+import functools
+
 import numpy as np
+import pytest
 from sunkit_magex import pfss
 
+import astropy.units as u
 from astropy.time import Time
 
 import sunpy.map
 
-__all__ = ["dipole_axis", "dipole_map", "quadrupole_map", "two_sheet_map"]
+__all__ = ["CASES", "combos", "dipole_axis", "dipole_map", "get_map", "quadrupole_map", "two_sheet_map"]
 
 
 def dipole_axis(tilt_deg=0.0):
@@ -76,3 +77,36 @@ def two_sheet_map(nphi=96, ns=48, tilt_deg=15.0, quad_tilt_deg=50.0, quad_azimut
     cos_psi = n @ axis
     data = base.data + quad_weight * (1.5 * cos_psi**2 - 0.5)
     return sunpy.map.Map((data - data.mean(), base.meta))
+
+
+def _gong_map():
+    from sunkit_magex.pfss.sample_data import get_gong_map
+    try:
+        m = sunpy.map.Map(get_gong_map())
+    except Exception as exc:    # no network, or the sample data are unavailable
+        pytest.skip(f'GONG sample map unavailable: {exc}')
+    m = m.resample([180, 90] * u.pix)
+    return sunpy.map.Map((np.nan_to_num(m.data), m.meta))
+
+
+_MAKERS = {
+    'smooth': quadrupole_map,
+    'two_sheets': two_sheet_map,
+    'gong': _gong_map
+}
+CASES = tuple(_MAKERS)
+
+
+@functools.cache
+def get_map(case):
+    return _MAKERS[case]()
+
+
+def combos(names, cases=CASES):
+    """
+    Parameters for ``pytest.mark.parametrize('name, case', combos(names))``.
+    """
+    return [pytest.param(
+        n, c, id=f'{n}-{c}',
+        marks=[pytest.mark.remote_data] if c == 'gong' else []
+    ) for n in names for c in cases]

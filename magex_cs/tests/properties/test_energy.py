@@ -1,8 +1,11 @@
-from magex_cs.diagnostics import field_energy
+import pytest
+
+from magex_cs.tests.measures import field_energy
+from magex_cs.tests.models import ALL, build
 
 
-def test_potential_field_has_the_least_energy(physics_model, get_model):
-    pot = get_model('potential').out
-    out = physics_model.out
+@pytest.mark.parametrize('name', ALL)
+def test_potential_field_has_the_least_energy(name):
+    pot, out = build('potential'), build(name)
     ratio = field_energy(out.bg.value, out.grid) / field_energy(pot.bg.value, pot.grid)
     assert 1 - 1e-9 < ratio < 1.5

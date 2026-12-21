@@ -7,10 +7,10 @@ from sunkit_magex.pfss.pfss import _A_diag, _als_alp, _eigh
 import sunpy.map
 
 from magex_cs._checks import check_current_scale, check_cusp_radius, validate_br_map
-from magex_cs.grid import ShellGrid, resample_layers
-from magex_cs.output import ShellOutput
+from magex_cs.grid import RegionGrid, resample_layers
+from magex_cs.output import RegionOutput
 
-__all__ = ["solve", "shell_field", "decaying_pfss", "eta"]
+__all__ = ["solve", "region_field", "decaying_pfss"]
 
 #: Fewest radial layers to fall back to before giving up on an overflow.
 MIN_LAYERS = 20
@@ -20,7 +20,7 @@ class _Overflow(RuntimeError):
     pass
 
 
-def _solve(bmap, nr, rss, outer='radial'):
+def _pfss_solution(bmap, nr, rss, outer='radial'):
     """
     ``outer='radial'``: use `sunkit_magex.pfss.pfss`.
     ``outer='infinity'``: use `decaying_pfss`.
@@ -32,14 +32,14 @@ def _solve(bmap, nr, rss, outer='radial'):
     return out
 
 
-def eta(r, a):
+def _eta(r, a):
     r"""
     :math:`\eta(r) = (1 + a / r)^2` from case III in Bogdan & Low (1986)
     """
     return (1 + a / r) ** 2
 
 
-def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=None):
+def region_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=None):
     r"""
     Solve for the Bogdan & Low field in the shell :math:`r_{in} \le r \le r_{out}`.
 
@@ -73,7 +73,7 @@ def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', mo
     if oversample is None:
         oversample = 2 if a == 0 else 4
     x_in, x_out = r_in + a, r_out + a
-    bx_in = np.asarray(br_inner, dtype=float) / eta(r_in, a)
+    bx_in = np.asarray(br_inner, dtype=float) / _eta(r_in, a)
     mono = bx_in.mean() if monopole else 0.0
 
     n_target = len(target_rg) - 1
@@ -95,7 +95,7 @@ def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', mo
     while True:
         dx = ln_x / nr_x
         try:
-            shell = _solve(bmap, nr_x, np.exp(ln_x), outer)
+            sol = _pfss_solution(bmap, nr_x, np.exp(ln_x), outer)
             break
         except _Overflow:
             if int(nr_x * 0.75) < MIN_LAYERS:
@@ -104,9 +104,9 @@ def shell_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', mo
             exact = False
             warnings.warn(f"Solved on {nr_x} layers and interpolated to the requested ones.")
 
-    unit = shell.bunit
-    bt = np.array(shell.bg.to_value(unit), dtype=float)
-    br_c = np.array(shell.bc[0].to_value(unit), dtype=float)[..., np.newaxis]
+    unit = sol.bunit
+    bt = np.array(sol.bg.to_value(unit), dtype=float)
+    br_c = np.array(sol.bc[0].to_value(unit), dtype=float)[..., np.newaxis]
 
     xg = x_in * np.exp(dx * np.arange(nr_x + 1))
     bt[..., 2] += mono * (x_in / xg) ** 2
@@ -193,7 +193,7 @@ def solve(br, nr, r_outer, a=0.0, r_ss=None):
     if r_ss is not None and r_ss < r_outer * (1 - 1e-12):
         raise ValueError(f'r_ss must be at least r_outer={r_outer}, got {r_ss}')
     ns, nphi = br.data.shape
-    grid = ShellGrid(ns, nphi, nr, 1.0, r_outer)
+    grid = RegionGrid(ns, nphi, nr, 1.0, r_outer)
     r_solve, outer = (r_outer, 'infinity') if r_ss is None else (r_ss, 'radial')
-    b, br_c = shell_field(np.asarray(br.data, dtype=float), br.meta, 1.0, r_solve, a, grid.rg, outer=outer)
-    return ShellOutput(b, grid, br, unit=br.unit, br_centers=br_c.transpose(1, 0, 2), a=a)
+    b, br_c = region_field(np.asarray(br.data, dtype=float), br.meta, 1.0, r_solve, a, grid.rg, outer=outer)
+    return RegionOutput(b, grid, br, unit=br.unit, br_centers=br_c.transpose(1, 0, 2), a=a)

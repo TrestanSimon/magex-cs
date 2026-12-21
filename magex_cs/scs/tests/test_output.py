@@ -1,12 +1,12 @@
 import importlib
 
-from magex_cs import scs
-from magex_cs.tests.maps import dipole_map
+from magex_cs.tests.models import build, scs_of
 
 scs_module = importlib.import_module('magex_cs.scs.scs')
 
 
-def test_diagnostics_wsa_style(wsa_out):
+def test_diagnostics_wsa_style():
+    wsa_out = build('wsa')
     d = wsa_out.diagnostics()
     assert abs(d['net_flux_fraction']) < 1e-3
     assert d['gauss_flux_error'] < 1e-10
@@ -18,7 +18,8 @@ def test_diagnostics_wsa_style(wsa_out):
     assert 0 < d['interface_current'] < 1
 
 
-def test_diagnostics_vector_fit(scs_out, physics_map):
+def test_diagnostics_vector_fit(physics_map):
+    scs_out = build('scs')
     d = scs_out.diagnostics()
     assert abs(d['net_flux_fraction']) < 0.08
     assert d['gauss_flux_error'] < 1e-10
@@ -28,7 +29,7 @@ def test_diagnostics_vector_fit(scs_out, physics_map):
 
 
 def test_diagnostics_without_a_field_below_the_cusp_surface():
-    out = scs.scs(scs.Input.from_cusp_br(dipole_map(0, 90, 45), 30, 2.5, 15.0))
+    out = scs_of('from_cusp_br', 0, 30, 2.5, 15.0, nphi=90, ns=45)
     d = out.diagnostics()
     assert d['interface_current'] is None
     assert abs(d['net_flux_fraction']) < 1e-3

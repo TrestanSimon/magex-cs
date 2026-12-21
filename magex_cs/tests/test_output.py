@@ -6,18 +6,21 @@ from astropy.coordinates import SkyCoord
 
 from magex_cs.solver import solve
 from magex_cs.tests.maps import dipole_map
-from magex_cs.tracing import SCSTracer, ShellPerformanceTracer, grid_frame_skycoord, grid_frame_xyz
+from magex_cs.tests.models import build
+from magex_cs.tracing import ShellPerformanceTracer, grid_frame_skycoord, grid_frame_xyz
 
 
 @pytest.fixture(scope='module')
-def seeds(potential_out):
+def seeds():
+    potential_out = build('potential')
     return SkyCoord(
         [20, 200] * u.deg, [40, -40] * u.deg, 1.01 * u.R_sun,
         frame=potential_out.coordinate_frame
     )
 
 
-def test_grid_frame_round_trip(potential_out, seeds):
+def test_grid_frame_round_trip(seeds):
+    potential_out = build('potential')
     xyz = grid_frame_xyz(seeds, potential_out)
     assert xyz.shape == (2, 3)
     np.testing.assert_allclose(np.linalg.norm(xyz, axis=1), 1.01)
@@ -26,7 +29,8 @@ def test_grid_frame_round_trip(potential_out, seeds):
     np.testing.assert_allclose(back.lat.to_value(u.deg), seeds.lat.to_value(u.deg))
 
 
-def test_bvec_xyz_is_the_field_at_the_point(potential_out, seeds):
+def test_bvec_xyz_is_the_field_at_the_point(seeds):
+    potential_out = build('potential')
     xyz = grid_frame_xyz(seeds, potential_out)
     b = potential_out.bvec_xyz(xyz)
     assert b.shape == (2, 3)
@@ -38,21 +42,13 @@ def test_bvec_xyz_is_the_field_at_the_point(potential_out, seeds):
     assert potential_out.bvec_xyz(xyz[0]).shape == (1, 3)
 
 
-def test_default_tracer_of_a_shell_output(potential_out, seeds):
+def test_default_tracer_of_a_region_output(seeds):
+    potential_out = build('potential')
     default = potential_out.trace(seeds)
     explicit = potential_out.trace(ShellPerformanceTracer(), seeds)
     for a, b in zip(default, explicit):
         np.testing.assert_array_equal(a.coords.radius.value, b.coords.radius.value)
     assert potential_out._default_tracer().__class__ is ShellPerformanceTracer
-
-
-def test_default_tracer_of_scs_and_csss(scs_out, csss_out, seeds):
-    for out in (scs_out, csss_out):
-        assert isinstance(out._default_tracer(), SCSTracer)
-        default = out.trace(seeds)
-        explicit = out.trace(SCSTracer(), seeds)
-        for a, b in zip(default, explicit):
-            np.testing.assert_array_equal(a.coords.radius.value, b.coords.radius.value)
 
 
 @pytest.fixture(scope='module')

@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from magex_cs.scs import cusp_fit as H
+from magex_cs.grid import RegionGrid
+from magex_cs.scs import _cusp_fit as H
 
 
 def test_vector_fit_round_trip():
@@ -43,3 +44,24 @@ def test_schmidt_legendre_known_values():
 def test_cusp_fit_rejects_unequal_longitudes():
     with pytest.raises(ValueError, match='equally spaced'):
         H.harmonic_series(np.zeros((3, 3)), np.zeros((3, 3)), np.zeros(4), np.linspace(0, 2, 10))
+
+
+@pytest.mark.parametrize('a', [0.0, 0.5, 1.5])
+def test_cusp_K_for_a_source_surface_at_infinity(a):
+    n = np.arange(31)
+    np.testing.assert_allclose(H.cusp_K(30, a, 2.5, np.inf), H.cusp_K(30, a, 2.5, 1e6), rtol=1e-5)
+    np.testing.assert_allclose(H.cusp_K(30, a, 2.5, np.inf), 2.5 / (2.5 + a) / (n + 1), rtol=1e-14)
+    near, far = H.cusp_K(30, a, 2.5, 5.0), H.cusp_K(30, a, 2.5, np.inf)
+    assert np.all(near[1:5] < far[1:5])
+    assert np.all(near <= far)
+
+
+def test_vector_fit_boundary_without_a_source_surface_is_the_distant_one():
+    grid = RegionGrid(24, 48, 10, 2.5, 8.0)
+    rng = np.random.default_rng(1)
+    b_top = rng.normal(size=(grid.nphi + 1, grid.ns + 1, 3))
+    br_cusp = rng.normal(size=(grid.ns, grid.nphi))
+    kwargs = dict(grid=grid, a=0.5, nmax=10)
+    decaying = H.vector_fit_boundary(b_top, br_cusp, r_ss=None, **kwargs)
+    distant = H.vector_fit_boundary(b_top, br_cusp, r_ss=1e6, **kwargs)
+    np.testing.assert_allclose(decaying, distant, rtol=1e-9, atol=1e-12)

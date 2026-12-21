@@ -1,12 +1,12 @@
 import numpy as np
 
 from magex_cs.diagnostics import curl, divergence_error, field_energy, shell_flux
-from magex_cs.grid import ShellGrid
-from magex_cs.tests.helpers import dipole_on_grid
+from magex_cs.grid import RegionGrid
+from magex_cs.tests.analytic import dipole_on_grid
 
 
 def _grid(ns=40, nphi=80, nr=30, r_in=1.0, r_out=8.0):
-    return ShellGrid(ns, nphi, nr, r_in, r_out)
+    return RegionGrid(ns, nphi, nr, r_in, r_out)
 
 
 def _radial(grid, power, amplitude=1.0):

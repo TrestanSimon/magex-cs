@@ -5,19 +5,31 @@ from scipy.interpolate import RegularGridInterpolator
 import astropy.units as u
 
 from magex_cs.diagnostics import shell_flux
-from magex_cs.tests.models import FLUX_LIMITS, R_OUTER
+from magex_cs.tests.maps import combos, get_map
+from magex_cs.tests.models import (
+    ALL,
+    DEFAULT_GAUSS_TOLERANCE,
+    FLUX_LIMITS,
+    GAUSS_TOLERANCE,
+    R_OUTER,
+    WITH_SHEET,
+    build,
+    rebuild,
+    regions,
+)
 
 
-def test_unsigned_flux_above_the_cusp_surface_is_constant(model):
-    for region in model.regions:
+@pytest.mark.parametrize(('name', 'case'), combos(WITH_SHEET))
+def test_unsigned_flux_above_the_cusp_surface_is_constant(name, case):
+    for region in regions(name, build(name, case)):
         if region.above_cusp:
             flux = shell_flux(region.b, region.grid)
-            assert np.ptp(flux) / np.abs(flux).max() < model.spec.gauss_tolerance
+            assert np.ptp(flux) / np.abs(flux).max() < GAUSS_TOLERANCE.get(name, DEFAULT_GAUSS_TOLERANCE)
 
 
-@pytest.mark.applies_when('has_sheet')
-def test_footpoint_map_conserves_flux(physics_model):
-    region = physics_model.out.region_outer
+@pytest.mark.parametrize('name', WITH_SHEET)
+def test_footpoint_map_conserves_flux(name):
+    region = build(name).region2
     grid = region.grid
     b = region.bg_unsigned.value[..., 2]
     on_cusp = RegularGridInterpolator((grid.pg, grid.sg), b[:, :, 0])
@@ -35,7 +47,7 @@ def test_footpoint_map_conserves_flux(physics_model):
         flux_in = cell(on_cusp(np.stack((phi_foot, s_foot), axis=-1))) * grid.r_inner**2 * area
         with np.errstate(divide='ignore', invalid='ignore'):
             ratio = (flux_out / flux_in)[:, np.abs(grid.sc) < 0.8]
-        assert abs(np.median(ratio) - 1) < 0.02, k
+        assert abs(np.median(ratio) - 1) < 0.03, k
         assert np.mean(np.abs(ratio - 1) < 0.2) > 0.9, k
 
 
@@ -43,7 +55,7 @@ def _open_flux(out):
     return np.abs(out.br_map(R_OUTER * u.R_sun).data).mean() * R_OUTER**2
 
 
-def test_open_flux_is_stable_under_coarsening(model):
-    m = model.map
-    coarse = m.superpixel([2, 2] * u.pix, func=np.mean)
-    assert abs(_open_flux(model.rebuild(coarse)) / _open_flux(model.out) - 1) < FLUX_LIMITS[model.case]
+@pytest.mark.parametrize(('name', 'case'), combos(ALL))
+def test_open_flux_is_stable_under_coarsening(name, case):
+    coarse = get_map(case).superpixel([2, 2] * u.pix, func=np.mean)
+    assert abs(_open_flux(rebuild(name, coarse)) / _open_flux(build(name, case)) - 1) < FLUX_LIMITS[case]

@@ -6,17 +6,18 @@ If `sunkit_magex.pfss.grid.Grid` gained an ``r_inner`` argument, this subclass c
 import numpy as np
 from sunkit_magex.pfss.grid import Grid
 
-__all__ = ["corners_to_centers", "ShellGrid", "layers_between", "resample_layers"]
+__all__ = ["corners_to_centers", "RegionGrid", "layers_between", "resample_layers"]
 
 
 def layers_between(r_in, r_out, dr):
     """
-    Number of radial cells, at least 2, of size ``dr`` in :math:`\\ln r` between ``r_in`` and ``r_out``.
+    Number of radial cells, at least 2, of size ``dr`` in
+    :math:`\\ln r` between ``r_in`` and ``r_out``.
     """
     return max(int(np.ceil(np.log(r_out / r_in) / dr)), 2)
 
 
-class ShellGrid(Grid):
+class RegionGrid(Grid):
     r"""
     Strumfric grid on the shell :math:`r_{inner} \le r \le r_{outer}`.
 
@@ -84,11 +85,19 @@ class ShellGrid(Grid):
 
     @property
     def rc(self):
-        return np.linspace(self.rho_inner + 0.5 * self.dr, self.rho_outer - 0.5 * self.dr, self.nr)
+        return np.linspace(
+            self.rho_inner + 0.5 * self.dr,
+            self.rho_outer - 0.5 * self.dr,
+            self.nr
+        )
 
     @property
     def rg(self):
-        return np.linspace(self.rho_inner, self.rho_outer, self.nr + 1)
+        return np.linspace(
+            self.rho_inner,
+            self.rho_outer,
+            self.nr + 1
+        )
 
 
 def resample_layers(b, src, dst):

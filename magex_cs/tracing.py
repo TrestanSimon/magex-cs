@@ -18,7 +18,7 @@ __all__ = ["ShellPerformanceTracer", "PythonTracer", "SCSTracer", "b_magnitude",
 
 class ShellPerformanceTracer(PerformanceTracer):
     """
-    `~sunkit_magex.pfss.tracing.PerformanceTracer` for an output defined on a `~magex_cs.grid.ShellGrid`.
+    `~sunkit_magex.pfss.tracing.PerformanceTracer` for an output defined on a `~magex_cs.grid.RegionGrid`.
 
     Takes the same arguments as the parent class.
     """
@@ -84,12 +84,12 @@ class SCSTracer(Tracer):
 
     def trace(self, seeds, output):
         self.validate_seeds(seeds)
-        if getattr(output, 'region_inner', None) is None or not hasattr(output, 'region_outer'):
+        if getattr(output, 'region1', None) is None or not hasattr(output, 'region2'):
             return self._sub().trace(seeds, output)
         r_cusp = output.r_cusp
-        r1, r2 = output.region_inner, output.region_outer
+        r1, r2 = output.region1, output.region2
         un = r2.unsigned()
-        tol = 4 * self.step_size * output.region_inner.grid.dr * r_cusp
+        tol = 4 * self.step_size * output.region1.grid.dr * r_cusp
         lines = []
         for seed in np.atleast_1d(seeds):
             xyz_seed = grid_frame_xyz(seed, output)[0]
@@ -148,12 +148,12 @@ def b_magnitude(fline, output):
     r = np.linalg.norm(xyz, axis=1)
     unit = output.bunit
     above = r > output.r_cusp
-    if np.any(~above) and output.region_inner is None:
+    if np.any(~above) and output.region1 is None:
         raise ValueError("There is no field below the cusp surface in this model.")
     out = np.empty(len(r))
     for mask, region in (
-        (~above, output.region_inner),
-        (above, output.region_outer.unsigned()),
+        (~above, output.region1),
+        (above, output.region2.unsigned()),
     ):
         if np.any(mask) and region is not None:
             out[mask] = np.linalg.norm(region.bvec_xyz(xyz[mask]).value, axis=1)

@@ -124,13 +124,13 @@ def cusp_K(nmax, a, r_cusp, r_ss):
     return (1 - q) * r_cusp / (r_cusp + a) / ((n + 1) + n * q)
 
 
-def vector_fit_boundary(b_top, br_cusp, grid, a, nmax, outer='radial'):
+def vector_fit_boundary(b_top, br_cusp, grid, a, nmax, r_ss=None):
     """
     B_r just above the cusp surface from a least-squares fit to the reoriented vector field just below it.
     """
     bt = corners_to_centers(b_top[..., 1]).T
     bp = corners_to_centers(b_top[..., 0]).T
     flip = np.where(br_cusp < 0, -1.0, 1.0)
-    K = cusp_K(nmax, a, grid.r_inner, np.inf if outer == 'infinity' else grid.r_outer)
+    K = cusp_K(nmax, a, grid.r_inner, np.inf if r_ss is None else r_ss)
     g, h = fit_cusp_vector(flip * br_cusp, flip * bt, flip * bp, grid.sc, grid.pc, nmax, K)
     return harmonic_series(g, h, grid.sc, grid.pc)

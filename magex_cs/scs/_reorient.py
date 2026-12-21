@@ -1,20 +1,20 @@
 """
 Reorientation and footpoint tracing for the Schatten current-sheet model.
 
-The field in each shell comes from `magex_cs.shell.shell_field`.
+The field in each shell comes from `magex_cs.shell.region_field`.
 """
 
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
-from magex_cs.solver import shell_field
+from magex_cs.solver import region_field
 
-__all__ = ["footpoint_sign", "reoriented_shell", "trace_footpoints"]
+__all__ = ["footpoint_sign", "reoriented_region", "trace_footpoints"]
 
 BR_FLOOR = 0.05
 
 
-def reoriented_shell(br_cusp, meta, grid, a=0.0, br_unsigned=None, r_ss=None):
+def reoriented_region(br_cusp, meta, grid, a=0.0, br_unsigned=None, r_ss=None):
     r"""
     Schatten (1971) current-sheet field above a cusp surface.
 
@@ -23,7 +23,7 @@ def reoriented_shell(br_cusp, meta, grid, a=0.0, br_unsigned=None, r_ss=None):
     br_cusp : numpy.ndarray
         Signed :math:`B_r` on the cusp surface (cell centers).
     meta : dict-like
-    grid : magex_cs.grid.ShellGrid
+    grid : magex_cs.grid.RegionGrid
     a : float
     br_unsigned : numpy.ndarray, optional
         Boundary :math:`B_r` for the unsigned field.
@@ -34,21 +34,22 @@ def reoriented_shell(br_cusp, meta, grid, a=0.0, br_unsigned=None, r_ss=None):
     if br_unsigned is None:
         br_unsigned = np.abs(br_cusp)
     if r_ss is None:
-        b_unsigned, _ = shell_field(br_unsigned, meta, grid.r_inner, grid.r_outer, a, grid.rg, outer='infinity', monopole=True)
+        b_unsigned, _ = region_field(br_unsigned, meta, grid.r_inner, grid.r_outer, a, grid.rg, outer='infinity', monopole=True)
     else:
         b_unsigned = _field_with_source_surface(br_unsigned, meta, grid, a, r_ss)
     feet = trace_footpoints(b_unsigned, grid)
     sign = footpoint_sign(br_cusp, grid, feet)
     return b_unsigned * sign[..., np.newaxis], b_unsigned, feet
 
+
 def _field_with_source_surface(br_unsigned, meta, grid, a, r_ss):
     rho_ss = np.log(r_ss)
     if r_ss >= grid.r_outer * (1 - 1e-12):
-        b, _ = shell_field(br_unsigned, meta, grid.r_inner, r_ss, a, grid.rg, outer='radial', monopole=True)
+        b, _ = region_field(br_unsigned, meta, grid.r_inner, r_ss, a, grid.rg, outer='radial', monopole=True)
         return b
     inside = grid.rg <= rho_ss
     rg = np.append(grid.rg[inside], rho_ss)
-    b_in, _ = shell_field(br_unsigned, meta, grid.r_inner, r_ss, a, rg, outer='radial', monopole=True)
+    b_in, _ = region_field(br_unsigned, meta, grid.r_inner, r_ss, a, rg, outer='radial', monopole=True)
     b = np.zeros(b_in.shape[:2] + (len(grid.rg), 3))
     b[:, :, inside] = b_in[:, :, :-1]
     beyond = ~inside

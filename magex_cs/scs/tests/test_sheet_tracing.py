@@ -10,6 +10,7 @@ from astropy.coordinates import SkyCoord
 
 from magex_cs import scs
 from magex_cs.tests.maps import dipole_map
+from magex_cs.tests.models import build
 from magex_cs.tracing import SCSTracer, ShellPerformanceTracer, b_magnitude, grid_frame_xyz
 
 R_CUSP, R_OUTER = 2.5, 15.0
@@ -92,7 +93,8 @@ def test_cusp_only_output_is_traced_like_any_other():
     assert fl.coords.radius.to_value(u.R_sun).max() > 0.9 * R_OUTER
 
 
-def test_open_lines_have_a_finite_expansion_factor(csss_out):
+def test_open_lines_have_a_finite_expansion_factor():
+    csss_out = build('csss')
     lat = [75, -75] * u.deg
     seeds = SkyCoord([0, 0] * u.deg, lat, 1.01 * u.R_sun, frame=csss_out.coordinate_frame)
     for fl in csss_out.trace(seeds=seeds):

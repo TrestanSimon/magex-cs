@@ -3,11 +3,19 @@ import numpy as np
 import pytest
 from sunkit_magex import pfss
 
-from magex_cs.tests.helpers import decaying_dipole_on_grid, solve_arrays
+from magex_cs.solver import solve
+from magex_cs.tests.analytic import decaying_dipole_on_grid
 from magex_cs.tests.maps import dipole_map
 
 R_OUTER = 15.0
 NR = 60
+
+
+def solve_arrays(*args, **kwargs):
+    """`magex_cs.solver.solve` as ``(grid, b, br_centers)``."""
+    out = solve(*args, **kwargs)
+    return out.grid, out.bg.value, out.br_centers.value
+
 
 #: (tilt of the dipole [degrees], current scale length).
 CASES = [(0, 0.0), (30, 0.0), (0, 1.0), (30, 0.5)]
