@@ -2,6 +2,7 @@ import numpy as np
 
 import sunpy.map
 
+from magex_cs._threads import single_threaded_blas
 from magex_cs.grid import RegionGrid, resample_layers
 from magex_cs.output import RegionOutput, SheetOutput
 from magex_cs.scs._cusp_fit import vector_fit_boundary
@@ -11,6 +12,7 @@ from magex_cs.scs.output import Output
 __all__ = ["scs"]
 
 
+@single_threaded_blas
 def scs(input):
     """
     Compute a Schatten current sheet (SCS) model.

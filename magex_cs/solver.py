@@ -7,6 +7,7 @@ from sunkit_magex.pfss.pfss import _A_diag, _als_alp, _eigh
 import sunpy.map
 
 from magex_cs._checks import check_current_scale, check_cusp_radius, validate_br_map
+from magex_cs._threads import single_threaded_blas
 from magex_cs.grid import RegionGrid, resample_layers
 from magex_cs.output import RegionOutput
 
@@ -39,6 +40,7 @@ def _eta(r, a):
     return (1 + a / r) ** 2
 
 
+@single_threaded_blas
 def region_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=None):
     r"""
     Solve for the Bogdan & Low field in the shell :math:`r_{in} \le r \le r_{out}`.
@@ -127,6 +129,7 @@ def region_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', m
     )
 
 
+@single_threaded_blas
 def decaying_pfss(input):
     """
     Like `sunkit_magex.pfss.pfss`, but the field decays to infinity.
@@ -182,6 +185,7 @@ def decaying_pfss(input):
     return _pfss.Output(alr, als, alp, grid, input.map)
 
 
+@single_threaded_blas
 def solve(br, nr, r_outer, a=0.0, r_ss=None):
     r"""
     The field that has the photospheric :math:`B_r` ``br`` at :math:`r = 1`, from there to
