@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.interpolate import CubicSpline
 from sunkit_magex import pfss
 
 from magex_cs import scs
@@ -66,8 +67,5 @@ def test_scs_on_a_pfss_field_with_a_higher_source_surface():
     assert np.all(np.isfinite(out.bg.value))
     top = out.region1.bg.value[:, :, -1]
     assert np.abs(top[..., :2]).max() > 0.05 * np.abs(top[..., 2]).max()
-    rho = np.log(R_CUSP)
-    k = np.searchsorted(pfss_out.grid.rg, rho) - 1
-    w = (rho - pfss_out.grid.rg[k]) / (pfss_out.grid.rg[k + 1] - pfss_out.grid.rg[k])
-    expected = (1 - w) * pfss_out.bg.value[:, :, k] + w * pfss_out.bg.value[:, :, k + 1]
+    expected = CubicSpline(pfss_out.grid.rg, pfss_out.bg.value, axis=2)(np.log(R_CUSP))
     np.testing.assert_allclose(top, expected, rtol=1e-6, atol=1e-12)

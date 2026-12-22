@@ -186,9 +186,9 @@ def dipole_on_grid(grid, tilt_deg, field, r_factor=1.0):
     )
 
 
-def csss_on_grid(grid, tilt_deg, a, above_cusp=False, cusp_fit='radial', r_cusp=2.5, r_ss=15.0):
+def csss_on_grid(grid, tilt_deg, a, above_cusp=False, cusp_fit='radial', r_cusp=2.5, r_ss=15.0, nmax_cusp=30):
     def field(r, psi):
-        return csss_dipole_field(r, psi, r_cusp, r_ss, a, cusp_fit=cusp_fit)
+        return csss_dipole_field(r, psi, r_cusp, r_ss, a, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp)
     return dipole_on_grid(grid, tilt_deg, field, 1 + 1e-12 if above_cusp else 1.0)
 
 

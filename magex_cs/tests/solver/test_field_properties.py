@@ -36,10 +36,10 @@ CURL_LIMITS = {'smooth': 5e-2, 'two_sheets': 1e-1, 'gong': 2e-1}
 PHOTOSPHERE_LIMIT = 1e-6
 
 
-def solve_config(config, photosphere, nr=NR):
+def solve_config(config, photosphere, nr=NR, **kwargs):
     """``(grid, b, br_centers)`` of `~magex_cs.solver.solve` for a configuration."""
     a, r_ss = CONFIGS[config]
-    out = solve(photosphere, nr, R_OUTER, a, r_ss)
+    out = solve(photosphere, nr, R_OUTER, a, r_ss, **kwargs)
     return out.grid, out.bg.value, out.br_centers.value
 
 
@@ -53,7 +53,7 @@ def with_data(m, data):
     return sunpy.map.Map((data, m.meta))
 
 
-@pytest.mark.parametrize('config', 'case', combos(ALL))
+@pytest.mark.parametrize(('config', 'case'), combos(ALL))
 def test_divergence_free(config, case):
     grid, b, _ = solved(config, case)
     err, keep = divergence_error(b, grid, r_min=R_MIN_DIVERGENCE)

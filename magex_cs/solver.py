@@ -41,7 +41,7 @@ def _eta(r, a):
 
 
 @single_threaded_blas
-def region_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=None):
+def region_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', monopole=False, oversample=None, interpolation='cubic'):
     r"""
     Solve for the Bogdan & Low field in the shell :math:`r_{in} \le r \le r_{out}`.
 
@@ -68,6 +68,8 @@ def region_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', m
         Unless the output layers coincide with the solver's own (``a = 0`` and ``outer = 'radial'``),
         solve on this many times more radial layers and interpolate. The finite-difference error falls
         as the square of the layer spacing, so this is worth 3x in accuracy.
+    interpolation : {'cubic', 'linear'}
+        How the solver's layers are interpolated onto ``target_rg``.
     """
     if outer not in ('radial', 'infinity'):
         raise ValueError("outer must be 'radial' or 'infinity'")
@@ -124,8 +126,8 @@ def region_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', m
 
     x_target = np.log(np.exp(target_rg) + a)
     return (
-        resample_layers(bt, np.log(xg), x_target),
-        resample_layers(br_c, np.log(xg), x_target)[..., 0].transpose(1, 0, 2)
+        resample_layers(bt, np.log(xg), x_target, interpolation),
+        resample_layers(br_c, np.log(xg), x_target, interpolation)[..., 0].transpose(1, 0, 2)
     )
 
 
@@ -186,7 +188,7 @@ def decaying_pfss(input):
 
 
 @single_threaded_blas
-def solve(br, nr, r_outer, a=0.0, r_ss=None):
+def solve(br, nr, r_outer, a=0.0, r_ss=None, interpolation='cubic'):
     r"""
     The field that has the photospheric :math:`B_r` ``br`` at :math:`r = 1`, from there to
     ``r_outer``, and either decays to infinity or is radial at a source surface.
@@ -199,5 +201,5 @@ def solve(br, nr, r_outer, a=0.0, r_ss=None):
     ns, nphi = br.data.shape
     grid = RegionGrid(ns, nphi, nr, 1.0, r_outer)
     r_solve, outer = (r_outer, 'infinity') if r_ss is None else (r_ss, 'radial')
-    b, br_c = region_field(np.asarray(br.data, dtype=float), br.meta, 1.0, r_solve, a, grid.rg, outer=outer)
+    b, br_c = region_field(np.asarray(br.data, dtype=float), br.meta, 1.0, r_solve, a, grid.rg, outer=outer, interpolation=interpolation)
     return RegionOutput(b, grid, br, unit=br.unit, br_centers=br_c.transpose(1, 0, 2), a=a)

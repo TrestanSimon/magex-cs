@@ -4,6 +4,7 @@ Grids for models whose domain is a spherical shell that does not start at the ph
 If `sunkit_magex.pfss.grid.Grid` gained an ``r_inner`` argument, this subclass could be deleted.
 """
 import numpy as np
+from scipy.interpolate import CubicSpline
 from sunkit_magex.pfss.grid import Grid
 
 __all__ = ["corners_to_centers", "RegionGrid", "layers_between", "resample_layers"]
@@ -100,11 +101,15 @@ class RegionGrid(Grid):
         )
 
 
-def resample_layers(b, src, dst):
+def resample_layers(b, src, dst, method='cubic'):
     """
     Linearly interpolate ``b`` from coordinates ``src`` to ``dst``.
     """
+    if method not in ('cubic', 'linear'):
+        raise ValueError("method must be 'cubic' or 'linear'")
     dst = np.clip(dst, src[0], src[-1])
+    if method == 'cubic' and len(src) > 2:
+        return CubicSpline(src, b, axis=2)(dst)
     k = np.clip(np.searchsorted(src, dst) - 1, 0, len(src) - 2)
     w = (dst - src[k]) / (src[k + 1] - src[k])
     return (
