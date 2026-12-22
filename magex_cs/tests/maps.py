@@ -2,6 +2,7 @@ import functools
 
 import numpy as np
 import pytest
+from scipy.special import sph_harm_y
 from sunkit_magex import pfss
 
 import astropy.units as u
@@ -34,6 +35,24 @@ def dipole_map(tilt_deg=0.0, nphi=180, ns=90, time='2020-1-1'):
     n = np.stack((sin_th * np.cos(P), sin_th * np.sin(P), S), axis=-1)
     header = pfss.utils.carr_cea_wcs_header(Time(time), (nphi, ns))
     return sunpy.map.Map((n @ dipole_axis(tilt_deg), header))
+
+
+def harmonic_map(degree, order, nphi=180, ns=90, time='2020-1-1'):
+    r"""
+    The radial field :math:`B_r = \mathrm{Re}\,Y_\ell^m(\theta, \phi)` of one spherical harmonic.
+
+    The exact field it gives is `magex_cs.tests.analytic.decaying_harmonic_field`).
+
+    Returns
+    -------
+    sunpy.map.GenericMap
+        A full-Sun CEA map (the input `sunkit_magex.pfss.Input` takes).
+    """
+    phi = (np.arange(nphi) + 0.5) * 2 * np.pi / nphi
+    theta = np.arccos(-1 + (np.arange(ns) + 0.5) * 2 / ns)
+    T, P = np.meshgrid(theta, phi, indexing='ij')
+    header = pfss.utils.carr_cea_wcs_header(Time(time), (nphi, ns))
+    return sunpy.map.Map((np.real(sph_harm_y(degree, order, T, P)), header))
 
 
 def quadrupole_map(tilt_deg=30.0, nphi=180, ns=90, weight=0.4):

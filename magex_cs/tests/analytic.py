@@ -3,6 +3,7 @@ Analytic solutions.
 """
 import numpy as np
 from numpy.polynomial import legendre
+from scipy.special import sph_harm_y
 
 from magex_cs.scs._cusp_fit import cusp_K
 from magex_cs.tests.maps import dipole_axis
@@ -133,6 +134,30 @@ def csss_dipole_field(r, psi, r_cusp, r_ss, a, b0=1.0, lmax=120, cusp_fit='radia
     br_out, bpsi_out = dipole_scs_field(r_out, psi, r_cusp, r_ss, b_cusp, lmax, a, coef)
     below = r <= r_cusp
     return np.where(below, br_in, br_out), np.where(below, bpsi_in, bpsi_out)
+
+
+def decaying_harmonic_field(grid, degree, order, a=0.0):
+    r"""
+    Exact field of `magex_cs.solver.solve` for the photospheric
+    :math:`B_r = \mathrm{Re}\,Y_\ell^m` (`magex_cs.tests.maps.harmonic_map`), decaying to
+    infinity, on the grid points of ``grid`` as ``(nphi + 1, ns + 1, nr + 1, 3)``.
+    """
+    theta = np.arccos(grid.sg)[None, :, None]
+    phi = grid.pg[:, None, None]
+    r = np.exp(grid.rg)[None, None, :]
+    y, grad = sph_harm_y(degree, order, theta, phi, diff_n=1)
+    f, f_theta, f_phi = y.real, grad[..., 0].real, grad[..., 1].real
+    x = r + a
+    c = (1 + a) ** degree / (degree + 1)
+    radial = x ** -(degree + 2)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        f_phi = np.where(np.sin(theta) > 1e-12, f_phi / np.sin(theta), 0.0)
+    shape = np.broadcast(f, r).shape
+    return np.stack((
+        np.broadcast_to(-(x / r) * c * radial * f_phi, shape),
+        np.broadcast_to(-(x / r) * c * radial * f_theta, shape),
+        np.broadcast_to((x / r) ** 2 * (degree + 1) * c * radial * f, shape)
+    ), axis=-1)
 
 
 def decaying_dipole_field(r, psi, a=0.0, b0=1.0):
