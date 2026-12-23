@@ -62,14 +62,27 @@ def test_divergence_free(config, case):
     assert np.percentile(err[keep], 95) < p95
 
 
+# Setting these levels explicitly to avoid overflow in pfss.pfss
+DIVERGENCE_LEVELS = {
+    'a0-infinity': (1, 2, 4),
+    'a0-pfss': (1, 2, 4),
+    'a0-far-source-surface': (1, 3),
+    'a1-infinity': (1, 2, 4),
+    'a1-source-surface': (1, 3),
+}
+
+
+@pytest.mark.filterwarnings('error:.*overflows with this many radial layers')
 @pytest.mark.parametrize('config', ALL)
 def test_divergence_converges_with_cells(config):
+    levels = DIVERGENCE_LEVELS[config]
     errors = []
-    for n in (1, 2):
+    for n in levels:
         grid, b, _ = solve_config(config, quadrupole_map(30, 60 * n, 30 * n), nr=20 * n)
         err, keep = divergence_error(b, grid)
         errors.append(np.percentile(err[keep], 95))
-    assert errors[0] / errors[1] > (2.5 if config in CURRENTS else 3)
+    orders = -np.diff(np.log(errors)) / np.diff(np.log(levels))
+    assert np.all((orders > 1.9) & (orders < 2.15)), (orders, errors)
 
 
 @pytest.mark.parametrize(('config', 'case'), combos(CURL_FREE))
