@@ -34,9 +34,9 @@ lat = np.rad2deg(np.arcsin(out.grid.sg))
 for r_target in [2.4, 4.3, 7.3, 21.5]:
     k = np.argmin(np.abs(np.exp(out.grid.rg) - r_target))
     r = np.exp(out.grid.rg[k])
-    ax.plot(lat, np.abs(out.bg[0, :, k, 2].value) * r**2 / 2.5**2, label=f"r = {r:.1f} $R_\\odot$")
+    ax.plot(lat, np.abs(out.bg[0, :, k, 2].value) * r**2 / 2.5**2, label=f"$r = {r:.1f}~R_\\odot$")
 ax.set(
-    xlabel="Latitude [deg] at longitude 0",
+    xlabel="Latitude [$\\degree$] at $0\\degree$ longitude",
     ylabel=r"$|B_r| (r/r_c)^2$",
 )
 ax.legend()

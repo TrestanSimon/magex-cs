@@ -9,13 +9,13 @@ from astropy.coordinates import SkyCoord
 import sunpy.map
 
 from magex_cs import scs
-from magex_cs.tracing import ShellPerformanceTracer
+from magex_cs.tracing import SCSTracer
 
 gong_map = sunpy.map.Map(get_gong_map())
 gong_map = gong_map.resample([360, 180] * u.pix)
 pfss_out = pfss.pfss(pfss.Input(gong_map, nr=50, rss=2.5))
 
-wsa_out = scs.scs(scs.Input.from_wsa(pfss_out, nr=60, r_outer=21.5))
+wsa_out = scs.scs(scs.Input.from_pfss(pfss_out, nr=60, r_outer=21.5))
 
 m = wsa_out.source_surface_br
 fig = plt.figure(figsize=(10, 5))
@@ -29,7 +29,7 @@ plt.colorbar(ax.images[0], ax=ax, fraction=0.02)
 
 lon, lat = np.meshgrid(np.linspace(0, 360, 24, endpoint=False), np.linspace(-80, 80, 12))
 seeds = SkyCoord(lon.ravel() * u.deg, lat.ravel() * u.deg, 2.55 * u.R_sun, frame=wsa_out.coordinate_frame)
-flines = wsa_out.trace(ShellPerformanceTracer(), seeds)
+flines = wsa_out.trace(SCSTracer(), seeds)
 
 fig = plt.figure()
 ax = fig.add_subplot(projection='3d')

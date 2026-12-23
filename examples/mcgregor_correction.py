@@ -1,26 +1,28 @@
 import matplotlib.pyplot as plt
 import numpy as np
+from sunkit_magex import pfss
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord
+from astropy.time import Time
 
 import sunpy.map
 
 from magex_cs import scs
 from magex_cs.tracing import SCSTracer
-from magex_cs.utils import dipole_map, quadrupole_map
 
 R_OUTER = 10.0
 MODELS = {
-    '$r_i = r_{ss} = 2.5 R_\\odot$': (2.5, 2.5),
-    '$r_i = 2.3 R_\\odot$, $r_{ss} = 2.6 R_\\odot$': (2.3, 2.6),
+    '$r_i = r_{ss} = 2.5~R_\\odot$': (2.5, 2.5),
+    '$r_i = 2.3~R_\\odot$, $r_{ss} = 2.6~R_\\odot$': (2.3, 2.6),
 }
 
 nphi, ns = 180, 90
-base = dipole_map(0, nphi, ns)
 s = -1 + (np.arange(ns) + 0.5) * 2 / ns
+dipole = np.tile(s[:, None], (1, nphi))
 quadrupole = np.tile((1.5 * s**2 - 0.5)[:, None], (1, nphi))
-photosphere = sunpy.map.Map((base.data + 1.5 * quadrupole, base.meta))
+header = pfss.utils.carr_cea_wcs_header(Time('2020-1-1'), (nphi, ns))
+photosphere = sunpy.map.Map((dipole + 1.5 * quadrupole, header))
 
 outs = {
     name: scs.scs(scs.Input.from_wsa_interface(
@@ -120,12 +122,34 @@ for name, out in outs.items():
 
 # %%
 # Figure 4
-general = quadrupole_map(30, 180, 90)
+fig, ax = plt.subplots(figsize=(8, 7.5), constrained_layout=True)
+colors = ['tab:blue', 'tab:orange']
+for color, (name, (ri, rb)) in zip(colors, MODELS.items()):
+    for k, (rho, z, _) in enumerate(lines[name]):
+        ax.plot(rho, z, lw=1.0, color=color, label=name if k == 0 else None)
+    draw_surfaces(ax, ri, rb, color=color)
+ax.set_xlim(0, 4)
+ax.set_ylim(-3, 3.5)
+ax.set_aspect('equal')
+ax.set_xlabel('Distance from the axis [$R_\\odot$]')
+ax.set_ylabel('$z$ [$R_\\odot$]')
+ax.legend(loc='upper center', bbox_to_anchor=(0.5, -0.09), ncol=2)
+ax.set_title('Field lines before and after')
+
+phi = (np.arange(nphi) + 0.5) * 2 * np.pi / nphi
+S, P = np.meshgrid(s, phi, indexing='ij')
+tilt = np.deg2rad(30)
+dipole = np.sqrt(1 - S**2) * np.cos(P) * np.sin(tilt) + S * np.cos(tilt)
+quadrupole = 1.5 * S**2 - 0.5 + 0.8 * np.sqrt(1 - S**2) * S * np.cos(P - 1.0)
+general = sunpy.map.Map((dipole + 0.4 * quadrupole, header))
 general_outs = {
-    name: scs.scs(scs.Input.from_wsa_interface(
-        general, nr=60, r_interface=ri, r_source_surface=rb, r_outer=R_OUTER
-    )) for name, (ri, rb) in MODELS.items()
+    name: scs.scs(scs.Input.from_photosphere(general, 60, ri, R_OUTER, r_ss1=rb, cusp_fit='radial'))
+    for name, (ri, rb) in MODELS.items()
 }
+
+
+# %%
+# Figure 5
 fig, axs = plt.subplots(1, 2, figsize=(13, 4.8), sharex=True, sharey=True, constrained_layout=True)
 for ax, (name, out) in zip(axs, general_outs.items()):
     below = out.region1.bg.value[:, :, -1]
