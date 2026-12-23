@@ -4,6 +4,8 @@ import pytest
 from magex_cs.grid import RegionGrid
 from magex_cs.solver import region_field, solve
 
+R_OUTER = 10.0
+
 
 def test_solve_is_the_decaying_region_field(physics_map):
     out = solve(physics_map, 20, 8.0, a=0.5)

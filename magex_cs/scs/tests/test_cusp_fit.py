@@ -1,8 +1,12 @@
+"""
+`magex_cs.scs._cusp_fit`
+"""
 import numpy as np
 import pytest
 
 from magex_cs.grid import RegionGrid
 from magex_cs.scs import _cusp_fit as H
+from magex_cs.tests import analytic
 
 
 def test_vector_fit_round_trip():
@@ -65,3 +69,9 @@ def test_vector_fit_boundary_without_a_source_surface_is_the_distant_one():
     decaying = H.vector_fit_boundary(b_top, br_cusp, r_ss=None, **kwargs)
     distant = H.vector_fit_boundary(b_top, br_cusp, r_ss=1e6, **kwargs)
     np.testing.assert_allclose(decaying, distant, rtol=1e-9, atol=1e-12)
+
+
+def test_analytic_vector_coefficients_a0():
+    # K_n for a = 0 and an infinitely distant outer boundary is 1/(n+1).
+    np.testing.assert_allclose(H.cusp_K(10, 0.0, 2.5, 1e9), 1 / (np.arange(11) + 1), rtol=1e-6)
+    assert analytic.vector_fit_coefficients(2.5, 15.0, 0.0, 10)[2] != 0

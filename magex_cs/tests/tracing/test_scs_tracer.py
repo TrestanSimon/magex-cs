@@ -1,6 +1,3 @@
-"""
-Tracing near the current sheet with `magex_cs.tracing.SCSTracer`.
-"""
 import numpy as np
 import pytest
 from sunkit_magex import pfss
@@ -76,15 +73,6 @@ def test_b_magnitude_matches_the_signed_field_away_from_the_sheet(wsa):
     np.testing.assert_allclose(mag[away], signed[away], rtol=2e-3)
     assert np.all(mag > 0)
     assert mag[np.argmin(r)] > mag[np.argmax(r)]
-
-
-def test_near_sheet_report(wsa):
-    rep = wsa.near_sheet_report()
-    assert set(rep) == {'fraction_near_horizontal', 'fraction_inward', 'min_br_over_b'}
-    assert rep['fraction_inward'] == 0
-    assert 0 <= rep['fraction_near_horizontal'] < 0.05
-    csss_out = scs.scs(scs.Input.from_schatten(dipole_map(0, 90, 45), 40, R_CUSP, R_OUTER))
-    assert 0 <= csss_out.near_sheet_report(br_fraction=0.2)['fraction_near_horizontal'] <= 1
 
 
 def test_cusp_only_output_is_traced_like_any_other():

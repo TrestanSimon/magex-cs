@@ -4,8 +4,6 @@ import pytest
 import astropy.units as u
 
 from magex_cs import scs
-from magex_cs.scs._cusp_fit import cusp_K
-from magex_cs.tests import analytic
 from magex_cs.tests.analytic import csss_on_grid, scs_on_grid
 from magex_cs.tests.maps import dipole_map
 
@@ -99,12 +97,6 @@ def test_matches_analytic_dipole_vector_fit(r_ss):
             scale = np.abs(expected[:, :, k, 2]).max()
             err = np.abs(got[:, :, k] - expected[:, :, k])[keep[:, :, k]].max() / scale
             assert err < tol, (name, k, err)
-
-
-def test_analytic_vector_coefficients_a0():
-    # K_n for a = 0 and an infinitely distant outer boundary is 1/(n+1).
-    np.testing.assert_allclose(cusp_K(10, 0.0, 2.5, 1e9), 1 / (np.arange(11) + 1), rtol=1e-6)
-    assert analytic.vector_fit_coefficients(2.5, 15.0, 0.0, 10)[2] != 0
 
 
 @pytest.fixture(scope='module', params=[0, 30], ids=['aligned', 'tilted30'])
