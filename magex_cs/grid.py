@@ -109,7 +109,7 @@ def resample_layers(b, src, dst, method='cubic'):
         raise ValueError("method must be 'cubic' or 'linear'")
     dst = np.clip(dst, src[0], src[-1])
     if method == 'cubic' and len(src) > 2:
-        return CubicSpline(src, b, axis=2)(dst)
+        return np.matmul(CubicSpline(src, np.eye(len(src)))(dst), b)
     k = np.clip(np.searchsorted(src, dst) - 1, 0, len(src) - 2)
     w = (dst - src[k]) / (src[k + 1] - src[k])
     return (
