@@ -4,69 +4,185 @@ Field line tracers for shell domains.
 `sunkit_magex.pfss.tracing.PythonTracer` works unchanged.
 """
 import warnings
+import weakref
 
 import numpy as np
-from streamtracer.streamline import VectorGrid
+from scipy.interpolate import RegularGridInterpolator
+from streamtracer import VectorGrid
 from sunkit_magex.pfss import coords, fieldline
 from sunkit_magex.pfss.tracing import PerformanceTracer, PythonTracer, Tracer
 
-import astropy.coordinates as astrocoords
-import astropy.units as u
+from magex_cs.grid import RegionGrid
 
 __all__ = ["ShellPerformanceTracer", "PythonTracer", "SCSTracer", "b_magnitude", "grid_frame_skycoord", "grid_frame_xyz"]
 
 
-class ShellPerformanceTracer(PerformanceTracer):
-    """
-    `~sunkit_magex.pfss.tracing.PerformanceTracer` for an output defined on a `~magex_cs.grid.RegionGrid`.
+#: The vector grids of the outputs traced last, by the axis the grid is turned to (None: as it is). A line of
+#: a two-region model needs three outputs: the inner region, and the outer one with and without its signs.
+_VECTOR_GRIDS = weakref.WeakKeyDictionary()
+_MAX_OUTPUTS = 3
 
-    Takes the same arguments as the parent class.
+_TURNED_AXES = np.array([
+    [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+    [[-1, 0, 0], [0, 0, 1], [0, 1, 0]]
+], dtype=float)
+
+
+class ShellPerformanceTracer(PerformanceTracer):
+    r"""
+    `~sunkit_magex.pfss.tracing.PerformanceTracer` for an output defined on a
+    `~magex_cs.grid.RegionGrid`.
+
+    Notes
+    -----
+    The compiled tracer steps in longitude and :math:`s = \sin(\mathrm{latitude})`.
+    There, a line cannot cross a pole, and the field is badly interpolated in the last cells.
+    So, a line that comes within ``POLAR_CELLS`` cells of a pole is traced again on a copy of
+    the field whose grid has its poles on the equator, on the one of two perpendicular axes
+    that the line stays farther away from.
     """
+    POLAR_CELLS = 2
+
     @staticmethod
     def vector_grid(output):
-        """
-        Same as parent except for radial origin of the grid
-        """
-        vectors = output.bg.copy()
-        sqrtsg = output.grid._sqrtsg_correction
-        with np.errstate(divide='ignore', invalid='ignore'):
-            vectors[..., 0] /= sqrtsg
-        vectors[:, 0, :, 0] = 0
-        vectors[:, -1, :, 0] = 0
-        vectors[..., 1] *= -sqrtsg
-
-        return VectorGrid(vectors, output.grid._grid_spacing, cyclic=[True, False, False], origin_coord=[0, -1, output.grid.rg[0]])
+        return _vector_grid(output.bg, output.grid)
 
     def trace(self, seeds, output):
+        self.validate_seeds(seeds)
+        lines = self.trace_xyz(grid_frame_xyz(seeds, output), output)
+        return fieldline.FieldLines([fieldline.FieldLine(*line.T, output) for line in lines])
+
+    def trace_xyz(self, seeds, output):
         if self.max_steps == 'auto':
             self.tracer.max_steps = int(4 * output.grid.nr / self.step_size)
-
-        self.validate_seeds(seeds)
-        xyz = self.coords_to_xyz(seeds, output)
-        r, lat, phi = astrocoords.cartesian_to_spherical(*xyz)
-        phi = astrocoords.Longitude(phi).to_value(u.rad)
-        s = np.sin(lat).to_value(u.dimensionless_unscaled)
-        rho = np.log(r)
-        seeds = np.atleast_2d(np.stack((phi, s, rho), axis=-1))
-
         self.tracer.ds = self.step_size * output.grid._grid_spacing[2]
-        self.tracer.trace(seeds, self.vector_grid(output))
-        xs = self.tracer.xs
+
+        lines, ran_out = self._trace_xyz(seeds, output)
+
+        # The largest |x|, |y| and |z| of the directions along each line.
+        reach = np.array([
+            np.abs(points / np.linalg.norm(points, axis=1, keepdims=True)).max(axis=0)
+            for points in (np.vstack((seed, line)) for seed, line in zip(seeds, lines))
+        ])
+        axis = np.argmin(reach[:, :2], axis=1)
+        polar = reach[:, 2] > 1 - self.POLAR_CELLS * 2 / output.grid.ns
+        polar &= reach[:, 2] > reach[np.arange(len(seeds)), axis]
+        for turned_to in (0, 1):
+            index = np.flatnonzero(polar & (axis == turned_to))
+            if len(index):
+                again, ran_out[index] = self._trace_xyz(seeds[index], output, turned_to)
+                for i, line in zip(index, again):
+                    lines[i] = line
+
+        if np.any(ran_out):
+            warnings.warn(
+                'At least one field line ran out of steps during tracing.\n'
+                'You should probably increase max_steps '
+                f'(currently set to {self.max_steps}) and try again.'
+            )
+        return lines
+
+    def _trace_xyz(self, xyz, output, axis=None):
+        """
+        The lines through ``xyz`` (N, 3), in the frame of the grid, as a list of xyz, and whether each ran out
+        of steps. With ``axis`` (0 or 1) they are traced on the grid that has its poles on the x or y axis.
+        """
+        grids = _VECTOR_GRIDS.setdefault(output, {})
+        if len(_VECTOR_GRIDS) > _MAX_OUTPUTS:
+            del _VECTOR_GRIDS[next(iter(_VECTOR_GRIDS))]
+        if axis not in grids:
+            grids[axis] = (
+                self.vector_grid(output) if axis is None else
+                _vector_grid(_turned_field(output, axis), output.grid)
+            )
+        axes = np.eye(3) if axis is None else _TURNED_AXES[axis]
+        rho, s, phi = coords.cart2strum(*(axes @ xyz.T))
+        self.tracer.trace(np.stack((phi, s, rho), axis=-1), grids[axis])
 
         rho_in, rho_out = output.grid.rg[0], output.grid.rg[-1]
-        xs = [x[(x[:, 2] <= rho_out) & (x[:, 2] >= rho_in) & (np.abs(x[:, 1]) < 1), :] for x in xs]
+        lines = []
+        for x in self.tracer.xs:
+            x = x[(x[:, 2] <= rho_out) & (x[:, 2] >= rho_in) & (np.abs(x[:, 1]) < 1)]
+            lines.append(np.stack(coords.strum2cart(x[:, 2], x[:, 1], x[:, 0]), axis=-1) @ axes)
+        ran_out = np.asarray(self.tracer.ROT) == 1
+        return lines, ran_out.reshape(len(lines), -1).any(axis=1)
 
-        if np.any(self.tracer.ROT == 1):
-            warnings.warn("At least one field line ran out of steps during tracing.")
 
-        xs = [np.stack(coords.strum2cart(x[:, 2], x[:, 1], x[:, 0]), axis=-1) for x in xs]
-        flines = [fieldline.FieldLine(x[:, 0], x[:, 1], x[:, 2], output) for x in xs]
-        return fieldline.FieldLines(flines)
+def _vector_grid(b, grid):
+    """
+    The `streamtracer.VectorGrid` of a field on ``grid`` as in the parent, apart from the radial origin and
+    two changes for streamtracer (2.7).
+
+    * The grid goes around twice in longitude, starting from half a turn before the first longitude, which
+      moves that end away from the lines. This is necessary because streamertracer (2.7) takes a step in the
+      wrong direction when crossing the lower end of a cyclic axis. This occurs because the position is only
+      wrapped after a full step, resulting in intermediate points below the axis getting incorrectly assigned
+      to the last grid cell.
+    * In radius there are two very thin cells on top. The last one has the direction of the field on the top
+      layer, and its extrapolation down to the lowest layer is the field there. Without them, a line that comes
+      down can hover above the lowest layer until it runs out of steps.
+    """
+    vectors = np.array(b, dtype=float)
+    sqrtsg = grid._sqrtsg_correction
+    with np.errstate(divide='ignore', invalid='ignore'):
+        vectors[..., 0] /= sqrtsg
+    vectors[:, 0, :, 0] = 0
+    vectors[:, -1, :, 0] = 0
+    vectors[..., 1] *= -sqrtsg
+
+    before = grid.nphi // 2
+    vectors = np.concatenate((vectors[-1 - before:-1], vectors[:-1], vectors[:grid.nphi - before + 1]))
+
+    thin = 1e-4 * (grid.rg[1] - grid.rg[0])
+    lowest, top = vectors[:, :, :1], vectors[:, :, -1:]
+    strength = np.linalg.norm(top, axis=-1, keepdims=True)
+    top = top * np.linalg.norm(lowest, axis=-1, keepdims=True) / np.where(strength > 0, strength, 1)
+    slope = (top - lowest) / (grid.rg[-1] + thin - grid.rg[0])
+    vectors = np.concatenate((vectors, top, top + thin * slope), axis=2)
+
+    dphi, ds, _ = grid._grid_spacing
+    grid_coords = [
+        dphi * (np.arange(len(vectors)) - before),
+        -1 + ds * np.arange(vectors.shape[1]),
+        np.append(grid.rg, grid.rg[-1] + thin * np.array([1, 2]))
+    ]
+
+    return VectorGrid(vectors, cyclic=[True, False, False], grid_coords=grid_coords)
+
+
+def _turned_field(output, axis):
+    """
+    The field of ``output``, (B_phi, B_theta, B_r), on a grid of the same size with its poles moved to the
+    x or y axis (``axis`` 0 or 1). Its cartesian components are interpolated linearly in longitude and latitude.
+    """
+    grid = output.grid
+    n, th_hat, ph_hat = (v[:, :, np.newaxis] for v in RegionGrid.unit_vectors(grid))
+    b = np.asarray(output.bg)
+    b_cartesian = b[..., :1] * ph_hat + b[..., 1:2] * th_hat + b[..., 2:] * n
+
+    from_south = np.arccos(-np.clip(grid.sg, -1, 1))
+
+    # points of the turned grid in the old frame
+    old_n = n[:, :, 0] @ _TURNED_AXES[axis]
+    phi = np.arctan2(old_n[..., 1], old_n[..., 0]) % (2 * np.pi)
+    angle = np.arccos(-np.clip(old_n[..., 2], -1, 1))
+
+    turned = RegularGridInterpolator((grid.pg, from_south), b_cartesian)(np.stack((phi, angle), axis=-1))
+    turned = turned @ _TURNED_AXES[axis].T
+    turned = np.stack([np.sum(turned * v, axis=-1) for v in (ph_hat, th_hat, n)], axis=-1)
+    turned[-1] = turned[0]
+    return turned
 
 
 def grid_frame_xyz(coords_, output):
     x, y, z = Tracer.coords_to_xyz(coords_.copy(), output)
     return np.stack((np.atleast_1d(x), np.atleast_1d(y), np.atleast_1d(z)), axis=-1)
+
+
+def _line_xyz(fline, output):
+    if getattr(fline, '_output', None) is output:
+        return np.stack((fline._x, fline._y, fline._z), axis=-1)
+    return grid_frame_xyz(fline.coords, output)
 
 
 def grid_frame_skycoord(xyz, output):
@@ -75,85 +191,205 @@ def grid_frame_skycoord(xyz, output):
 
 
 class SCSTracer(Tracer):
+    MAX_CROSSINGS = 20
+
     def __init__(self, max_steps='auto', step_size=0.5):
         self.max_steps = max_steps
         self.step_size = step_size
 
-    def _sub(self):
-        return ShellPerformanceTracer(max_steps=self.max_steps, step_size=self.step_size)
+    def _sub(self, refine=1):
+        return ShellPerformanceTracer(max_steps=self.max_steps, step_size=self.step_size / refine)
 
     def trace(self, seeds, output):
         self.validate_seeds(seeds)
         if getattr(output, 'region1', None) is None or not hasattr(output, 'region2'):
             return self._sub().trace(seeds, output)
-        r_cusp = output.r_cusp
-        r1, r2 = output.region1, output.region2
-        un = r2.unsigned()
-        tol = 4 * self.step_size * output.region1.grid.dr * r_cusp
         lines = []
         for seed in np.atleast_1d(seeds):
-            xyz_seed = grid_frame_xyz(seed, output)[0]
-            if np.linalg.norm(xyz_seed) > r_cusp * (1 + 1e-9):
-                up = self._outward(seed, un, output)
-                end = up[0]
-                down = self._down(end, r1, output, r_cusp)
-                full = np.vstack((up[::-1], down))
-            else:
-                line = self._sub().trace(seed, r1)[0]
-                pts = grid_frame_xyz(line.coords, output)
-                r = np.linalg.norm(pts, axis=1)
-                pieces = [pts]
-                if r[-1] >= r_cusp - tol:
-                    pieces = [pts] + [self._outward_from(pts[-1], un, output, r_cusp)]
-                if r[0] >= r_cusp - tol:
-                    pieces = [self._outward_from(pts[0], un, output, r_cusp)[::-1]] + pieces
-                full = np.vstack(pieces)
-            full = self._orient_along_b(full, r1, r_cusp)
-            lines.append(fieldline.FieldLine(full[:, 0], full[:, 1], full[:, 2], output))
+            xyz = grid_frame_xyz(seed, output)[0]
+            above = np.linalg.norm(xyz) > output.r_cusp * (1 + 1e-9)
+            line = self._piece(xyz, above, output)
+            if len(line):
+                before = self._continue(line[::-1], above, output)
+                after = self._continue(line, above, output)
+                line = np.vstack((before[::-1], line, after))
+            line = self._orient_along_b(line, output.region1, output.r_cusp)
+            lines.append(fieldline.FieldLine(line[:, 0], line[:, 1], line[:, 2], output))
         return fieldline.FieldLines(lines)
 
+    def _piece(self, xyz, above, output, refine=1):
+        """
+        The line through ``xyz`` in one region (the unsigned field if ``above``), as xyz in path order.
+        """
+        region = output.region2.unsigned() if above else output.region1
+        line = self._sub(refine).trace(grid_frame_skycoord(xyz[None], output), region)[0]
+        return grid_frame_xyz(line.coords, output)
+
+    def _continue(self, line, above, output):
+        """
+        Continue following ``line``, a piece in one region in path order.
+        """
+        pieces = [np.empty((0, 3))]
+        for _ in range(self.MAX_CROSSINGS):
+            if not self._at_cusp(line[-1], above, output):
+                # The piece ended at the photosphere or outer boundary (or it ran out of steps)
+                break
+
+            # 1. The piece stops up to a step short of the cusp surface. Now go the rest of the way.
+            landing = self._landing(line, above, output)
+            if len(landing):
+                pieces.append(landing)
+                line = np.vstack((line, landing))
+                if not self._at_cusp(line[-1], above, output):
+                    # With smaller steps the line only passes close to the cusp surface, without reaching it,
+                    # and the landing already follows it to the other edge of the region.
+                    break
+
+            # 2. Look for the way on across the cusp surface. The line is trapped if there is none.
+            # From above: the line has arched over and returned to the cusp surface on the side of the sheet
+            # that it left from.
+            trapped = above and self._ends_trapped(line, output)
+
+            if not trapped:
+                leg = self._leg(line[-1], not above, output)
+                # From below: the line has come up into the band. Above the cusp surface there is no leg, or
+                # only the one along which an arch comes down to this point.
+                trapped = not above and (len(leg) < 2 or self._ends_trapped(leg[::-1], output))
+
+            if trapped:
+                # Continue along the cusp surface to an inversion line
+                line, above = self._along_cusp(line[-1], output)
+                pieces.append(line)
+                leg = self._leg(line[-1], above, output)
+            else:
+                above = not above
+
+            if len(leg) < 2:
+                # No leg leads away from the cusp surface, even with smaller steps.
+                break
+
+            line = leg
+            pieces.append(line)
+        return np.vstack(pieces)
+
+    def _landing(self, line, above, output):
+        """
+        The rest of the way to the cusp surface from the end of ``line``, less than a step from the surface,
+        with smaller steps. A line that arches over just above the cusp surface can return to the cusp surface
+        a few degrees away.
+        """
+        if len(line) < 2:
+            return np.empty((0, 3))
+        piece = self._piece(line[-1], above, output, refine=10)
+        if len(piece) < 2:
+            return np.empty((0, 3))
+        i = np.argmin(np.linalg.norm(piece - line[-1], axis=1))
+        legs = [leg for leg in (piece[i:], piece[i::-1]) if len(leg) > 1]
+        leg = max(legs, key=lambda leg: np.dot(leg[1] - leg[0], line[-1] - line[-2]))
+        return leg[1:] if np.dot(leg[1] - leg[0], line[-1] - line[-2]) > 0 else np.empty((0, 3))
+
+    def _leg(self, end, above, output):
+        """
+        The piece that continues from ``end`` on the other side of the cusp surface.
+        """
+        start = end * (output.r_cusp * (1 + (1e-6 if above else -1e-6)) / np.linalg.norm(end))
+        piece = self._piece(start, above, output)
+        if len(piece) < 2:
+            piece = self._piece(start, above, output, refine=10)
+        if len(piece) < 2:
+            return piece
+
+        _, field_below, field_above, br_below, br_above = self._at_the_cusp_surface(end, output)
+        inward = np.copysign(1, br_above) * field_above if above else -np.copysign(1, br_below) * field_below
+        i = np.argmin(np.linalg.norm(piece - start, axis=1))
+        legs = [leg for leg in (piece[i:], piece[i::-1]) if len(leg) > 1]
+        return max(legs, key=lambda leg: np.dot(leg[1] - leg[0], inward))
+
     @staticmethod
-    def _orient_along_b(full, r1, r_cusp):
-        r = np.linalg.norm(full, axis=1)
-        below = np.flatnonzero(r < 0.98 * r_cusp)
-        if len(below) == 0 or len(full) < 3:
-            return full
-        k = min(below[len(below) // 2], len(full) - 2)
-        b = r1.bvec_xyz(full[k]).value[0]
-        return full if np.dot(full[k + 1] - full[k], b) > 0 else full[::-1]
+    def _at_the_cusp_surface(xyz, output):
+        """
+        The field on both sides of the cusp surface at the point on the surface in the direction of ``xyz``.
 
-    def _outward(self, sky, un, output):
-        line = self._sub().trace(sky, un)[0]
-        pts = grid_frame_xyz(line.coords, output)
-        return pts[np.argsort(np.linalg.norm(pts, axis=1), kind='stable')]
+        Returns the polarity, the reversed field below, the unsigned field above, and their B_r.
+        """
+        n = xyz / np.linalg.norm(xyz)
+        below = output.region1.bvec_xyz(n * output.r_cusp * (1 - 1e-6)).value[0]
+        above = output.region2.unsigned().bvec_xyz(n * output.r_cusp * (1 + 1e-6)).value[0]
+        polarity = 1 if np.dot(below, n) >= 0 else -1
+        return polarity, polarity * below, above, polarity * np.dot(below, n), np.dot(above, n)
 
-    def _outward_from(self, xyz, un, output, r_cusp):
-        r = np.linalg.norm(xyz)
-        start = xyz * (r_cusp * (1 - 1e-6) / r)
-        pts = self._outward(grid_frame_skycoord(start[None], output), un, output)
-        return pts[1:] if len(pts) > 1 else pts
+    def _ends_trapped(self, line, output):
+        """
+        Whether ``line`` ends where the field on both sides points at the surface. This occurs in the band next
+        to the current sheet where the unsigned B_r is negative on the side it left from.
+        """
+        if not (self._at_cusp(line[0], True, output) and self._at_cusp(line[-1], True, output)):
+            return False
+        polarity, _, _, _, br_above = self._at_the_cusp_surface(line[-1], output)
+        return br_above < 0 and polarity == self._at_the_cusp_surface(line[0], output)[0]
 
-    def _down(self, end, r1, output, r_cusp):
-        r = np.linalg.norm(end)
-        start = end * (r_cusp * (1 - 1e-6) / r)
-        line = self._sub().trace(grid_frame_skycoord(start[None], output), r1)[0]
-        pts = grid_frame_xyz(line.coords, output)
-        if np.linalg.norm(pts[0] - start) > np.linalg.norm(pts[-1] - start):
-            pts = pts[::-1]
-        return pts
+    def _along_cusp(self, xyz, output):
+        """
+        The path along the cusp surface from ``xyz``, a point where the field on both sides points at the cusp
+        surface, toward the mixture of the two fields that has no radial component. It leads to the inversion
+        line, where the line can go on downward, or out of the band, where it can go on upward.
+
+        Returns the points and whether the line goes on above the cusp surface.
+        """
+        x = xyz * (output.r_cusp / np.linalg.norm(xyz))
+        points = [x]
+        step = self.step_size * output.region1.grid.ds * output.r_cusp
+        first, below, above, br_below, br_above = self._at_the_cusp_surface(x, output)
+        for _ in range(int(np.pi * output.r_cusp / step)):
+            along = (br_below * above - br_above * below) / (br_below - br_above)
+            x = x + step * along / np.linalg.norm(along)
+            x = x * (output.r_cusp / np.linalg.norm(x))
+            points.append(x)
+            polarity, below, above, br_below, br_above = self._at_the_cusp_surface(x, output)
+            if polarity != first:
+                return np.array(points), False
+            if br_above >= 0:
+                break
+        return np.array(points), True
+
+    def _at_cusp(self, xyz, above, output):
+        grid = (output.region2 if above else output.region1).grid
+        r, r_cusp = np.linalg.norm(xyz), output.r_cusp
+        other = np.exp(grid.rg[-1 if above else 0])
+        near = 4 * self.step_size * grid.dr * r_cusp
+        return abs(r - r_cusp) <= min(near, abs(r - other))
+
+    @staticmethod
+    def _orient_along_b(line, r1, r_cusp):
+        """
+        Order the points along the signed field, as the pfss tracers do (the
+        solar footpoint first for outward field), which sets
+        `~sunkit_magex.pfss.fieldline.FieldLine.polarity`.
+        """
+        if len(line) < 3:
+            return line
+        r = np.linalg.norm(line, axis=1)
+        if r[0] > r[-1]:
+            line, r = line[::-1], r[::-1]
+        n_below = np.argmax(r >= 0.98 * r_cusp) if np.any(r >= 0.98 * r_cusp) else len(r)
+        if n_below == 0:
+            return line
+        k = min(n_below // 2, len(line) - 2)
+        b = r1.bvec_xyz(line[k]).value[0]
+        return line if np.dot(line[k + 1] - line[k], b) > 0 else line[::-1]
 
 
 def b_magnitude(fline, output):
-    xyz = grid_frame_xyz(fline.coords, output)
+    xyz = _line_xyz(fline, output)
     r = np.linalg.norm(xyz, axis=1)
     unit = output.bunit
     above = r > output.r_cusp
     if np.any(~above) and output.region1 is None:
-        raise ValueError("There is no field below the cusp surface in this model.")
+        raise ValueError('There is no field below the cusp surface in this model.')
     out = np.empty(len(r))
     for mask, region in (
         (~above, output.region1),
-        (above, output.region2.unsigned()),
+        (above, output.region2.unsigned())
     ):
         if np.any(mask) and region is not None:
             out[mask] = np.linalg.norm(region.bvec_xyz(xyz[mask]).value, axis=1)

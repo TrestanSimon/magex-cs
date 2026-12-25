@@ -13,13 +13,14 @@ import sunpy.map
 __all__ = ["CASES", "combos", "dipole_axis", "dipole_map", "get_map", "quadrupole_map", "two_sheet_map"]
 
 
-def dipole_axis(tilt_deg=0.0):
+def dipole_axis(tilt_deg=0.0, center_longitude_deg=0.0):
     """Unit vector of a dipole axis tilted by ``tilt_deg`` from the pole, in the x-z plane."""
     t = np.deg2rad(tilt_deg)
-    return np.array([np.sin(t), 0, np.cos(t)])
+    phi = np.deg2rad(360.0 - center_longitude_deg)
+    return np.array([np.sin(t) * np.cos(phi), np.sin(t) * np.sin(phi), np.cos(t)])
 
 
-def dipole_map(tilt_deg=0.0, nphi=180, ns=90, time='2020-1-1'):
+def dipole_map(tilt_deg=0.0, nphi=180, ns=90, time='2020-1-1', center_longitude_deg=0.0):
     r"""
     A tilted dipole map.
 
@@ -34,7 +35,7 @@ def dipole_map(tilt_deg=0.0, nphi=180, ns=90, time='2020-1-1'):
     sin_th = np.sqrt(1 - S**2)
     n = np.stack((sin_th * np.cos(P), sin_th * np.sin(P), S), axis=-1)
     header = pfss.utils.carr_cea_wcs_header(Time(time), (nphi, ns))
-    return sunpy.map.Map((n @ dipole_axis(tilt_deg), header))
+    return sunpy.map.Map((n @ dipole_axis(tilt_deg, center_longitude_deg), header))
 
 
 def harmonic_map(degree, order, nphi=180, ns=90, time='2020-1-1'):
@@ -55,7 +56,7 @@ def harmonic_map(degree, order, nphi=180, ns=90, time='2020-1-1'):
     return sunpy.map.Map((np.real(sph_harm_y(degree, order, T, P)), header))
 
 
-def quadrupole_map(tilt_deg=30.0, nphi=180, ns=90, weight=0.4):
+def quadrupole_map(tilt_deg=30.0, nphi=96, ns=48, weight=0.4):
     """
     A tilted dipole plus a weaker, tilted quadrupole.
     """

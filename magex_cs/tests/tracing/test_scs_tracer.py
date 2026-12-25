@@ -6,9 +6,9 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord
 
 from magex_cs import scs
-from magex_cs.tests.maps import dipole_map
-from magex_cs.tests.models import build
-from magex_cs.tracing import SCSTracer, ShellPerformanceTracer, b_magnitude, grid_frame_xyz
+from magex_cs.tests.maps import dipole_map, quadrupole_map
+from magex_cs.tests.models import VECTOR_FIT, build, rebuild, scs_of
+from magex_cs.tracing import SCSTracer, b_magnitude, grid_frame_skycoord, grid_frame_xyz
 
 R_CUSP, R_OUTER = 2.5, 15.0
 
@@ -22,33 +22,7 @@ def wsa():
 
 def seeds_at(out, lat_deg, radius):
     lat = np.asarray(lat_deg) * u.deg
-    return SkyCoord(
-        np.zeros(len(lat)) * u.deg, lat, np.full(len(lat), radius) * u.R_sun,
-        frame=out.coordinate_frame
-    )
-
-
-def test_lines_from_the_photosphere_are_open_if_they_reach_the_cusp(wsa):
-    """
-    A line from lat 40 reaches the source surface at the equator, within a cell of the sheet.
-    Tracing the signed field loses it there (it turns back) while tracing the unsigned field does not.
-    """
-    lats = np.linspace(-85, 85, 35).tolist() + [40.0]
-    seeds = seeds_at(wsa, lats, 1.01)
-    signed = ShellPerformanceTracer().trace(seeds, wsa)
-    hybrid = SCSTracer().trace(seeds, wsa)
-    n_fixed = 0
-    for lat, fs, fh in zip(lats, signed, hybrid):
-        r_s = fs.coords.radius.to_value(u.R_sun)
-        r_h = fh.coords.radius.to_value(u.R_sun)
-        if r_s.max() > 1.05 * R_CUSP:
-            assert fh.is_open
-            assert r_h.max() > 0.95 * R_OUTER, lat
-            assert fh.polarity == np.sign(lat) or lat == 0
-            n_fixed += not (fs.is_open and r_s.max() > 0.95 * R_OUTER)
-        else:
-            assert not fh.is_open or r_h.max() > 0.95 * R_OUTER
-    assert n_fixed >= 1
+    return SkyCoord(np.zeros(len(lat)) * u.deg, lat, np.full(len(lat), radius) * u.R_sun, frame=out.coordinate_frame)
 
 
 def test_lines_from_the_outer_boundary_reach_the_surface(wsa):
@@ -61,6 +35,78 @@ def test_lines_from_the_outer_boundary_reach_the_surface(wsa):
         assert fl.polarity == np.sign(lat), lat
         up = r[r > 1.02 * R_CUSP]
         assert np.all(np.diff(up) * np.sign(np.diff(up)[0]) > 0)
+
+
+@pytest.mark.parametrize('name', VECTOR_FIT)
+def test_no_line_stops_at_the_cusp_surface(name):
+    # The vector fit has B_r < 0 in a band next to the sheet. A line that rises beside the band arches over
+    # above the cusp surface and comes back down in it, and has to be followed across the cusp surface again.
+    out = build(name, 'smooth')
+    lon, sin_lat = np.meshgrid(np.arange(0, 360, 18), np.linspace(-0.95, 0.95, 12))
+    seeds = SkyCoord(lon.ravel() * u.deg, np.arcsin(sin_lat.ravel()) * u.rad, 1.01 * u.R_sun,
+                     frame=out.coordinate_frame)
+    n_arches = 0
+    for i, fl in enumerate(SCSTracer().trace(seeds, out)):
+        xyz = grid_frame_xyz(fl.coords, out)
+        r = np.linalg.norm(xyz, axis=1)
+        lower, upper = sorted((r[0], r[-1]))
+        assert lower < 1.05, i
+        assert upper < 1.05 or upper > 0.95 * R_OUTER, (i, upper)
+        assert fl.is_open == (upper > 1.05), i
+        # The points are in order along the line: no jump, also where the pieces are joined.
+        assert np.all(np.linalg.norm(np.diff(xyz, axis=0), axis=1) < 0.08 * r[1:]), i
+        n_arches += not fl.is_open and r.max() > 1.01 * R_CUSP
+    assert n_arches >= 2
+
+
+@pytest.mark.parametrize(('nphi', 'ns'), [(96, 48), (180, 90)])
+@pytest.mark.parametrize('name', VECTOR_FIT)
+def test_closed_lines_end_at_opposite_polarities(name, nphi, ns):
+    out = rebuild(name, quadrupole_map(nphi=nphi, ns=ns))
+    inner = out.region1
+    top = SkyCoord(np.arange(0, 360, 6) * u.deg, 0 * u.deg, R_CUSP * u.R_sun, frame=out.coordinate_frame)
+    br = inner.br_map(R_CUSP * u.R_sun).data
+    columns = (np.arange(0, 360, 6) / 360 * br.shape[1]).astype(int)
+    sin_lat = -1 + (np.arange(br.shape[0]) + 0.5) * 2 / br.shape[0]
+    xyz = []
+    for lon, column in zip(grid_frame_xyz(top, out) / R_CUSP, columns):
+        for i in np.flatnonzero(np.diff(np.sign(br[:, column]))):
+            for s in sin_lat[i] + np.array([-0.06, -0.02, 0.02, 0.06]):
+                xyz.append(0.999 * R_CUSP * np.array([*(np.sqrt(1 - s**2) * lon[:2]), s]))
+    lines = SCSTracer().trace(grid_frame_skycoord(np.array(xyz), out), out)
+    n_arches = 0
+    for i, fl in enumerate(lines):
+        xyz = grid_frame_xyz(fl.coords, out)
+        r = np.linalg.norm(xyz, axis=1)
+        if fl.is_open:
+            assert max(r[0], r[-1]) > 0.9 * R_OUTER, i
+            continue
+        n_arches += r.max() > 1.005 * R_CUSP
+        assert max(r[0], r[-1]) < 1.05, i
+        ends = xyz[[0, -1]] / r[[0, -1], None]
+        br_ends = np.sum(inner.bvec_xyz(ends * 1.0001).value * ends, axis=1)
+        assert br_ends[0] * br_ends[1] < 0, i
+    assert n_arches >= 10
+
+
+@pytest.mark.parametrize('name', VECTOR_FIT)
+def test_footpoints_agree_with_small_steps(name):
+    out = build(name, 'smooth')
+    lon, sin_lat = np.meshgrid(np.arange(0, 360, 36), np.linspace(-0.95, 0.95, 24))
+    seeds = SkyCoord(lon.ravel() * u.deg, np.arcsin(sin_lat.ravel()) * u.rad, 1.01 * u.R_sun, frame=out.coordinate_frame)
+    lines = SCSTracer().trace(seeds, out)
+    crossing = np.array([fl.coords.radius.max() > R_CUSP * u.R_sun for fl in lines])
+    ends = []
+    for lines in (
+        [fl for fl, crosses in zip(lines, crossing) if crosses],
+        SCSTracer(step_size=0.1).trace(seeds[crossing], out)
+    ):
+        xyz = np.array([grid_frame_xyz(fl.coords, out)[[0, -1]] for fl in lines])
+        ends.append(xyz / np.linalg.norm(xyz, axis=-1, keepdims=True))
+    error = np.rad2deg(np.arccos(np.clip(np.sum(ends[0] * ends[1], axis=-1), -1, 1))).max(axis=1)
+    assert len(error) > 50
+    assert np.median(error) < 0.2
+    assert np.max(error) < 1.5
 
 
 def test_b_magnitude_matches_the_signed_field_away_from_the_sheet(wsa):
@@ -76,7 +122,7 @@ def test_b_magnitude_matches_the_signed_field_away_from_the_sheet(wsa):
 
 
 def test_cusp_only_output_is_traced_like_any_other():
-    out = scs.scs(scs.Input.from_cusp_br(dipole_map(0, 90, 45), 40, R_CUSP, R_OUTER))
+    out = scs_of('from_cusp_br', 0, 40, R_CUSP, R_OUTER, nphi=90, ns=45)
     fl = SCSTracer().trace(seeds_at(out, [30.0], 1.01 * R_CUSP), out)[0]
     assert fl.coords.radius.to_value(u.R_sun).max() > 0.9 * R_OUTER
 
