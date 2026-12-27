@@ -205,8 +205,7 @@ class SCSTracer(Tracer):
         if getattr(output, 'region1', None) is None or not hasattr(output, 'region2'):
             return self._sub().trace(seeds, output)
         lines = []
-        for seed in np.atleast_1d(seeds):
-            xyz = grid_frame_xyz(seed, output)[0]
+        for xyz in grid_frame_xyz(seeds, output):
             above = np.linalg.norm(xyz) > output.r_cusp * (1 + 1e-9)
             line = self._piece(xyz, above, output)
             if len(line):
@@ -222,8 +221,7 @@ class SCSTracer(Tracer):
         The line through ``xyz`` in one region (the unsigned field if ``above``), as xyz in path order.
         """
         region = output.region2.unsigned() if above else output.region1
-        line = self._sub(refine).trace(grid_frame_skycoord(xyz[None], output), region)[0]
-        return grid_frame_xyz(line.coords, output)
+        return self._sub(refine).trace_xyz(xyz[None], region)[0]
 
     def _continue(self, line, above, output):
         """
