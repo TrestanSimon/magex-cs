@@ -1,3 +1,7 @@
+"""
+The McGregor et al. (2008) correction
+=====================================================
+"""
 import matplotlib.pyplot as plt
 import numpy as np
 from sunkit_magex import pfss

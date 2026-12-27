@@ -1,3 +1,7 @@
+"""
+SCS from a GONG magnetogram
+===========================
+"""
 import matplotlib.pyplot as plt
 import numpy as np
 from sunkit_magex import pfss

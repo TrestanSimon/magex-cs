@@ -1,3 +1,7 @@
+"""
+Potential field with an open outer boundary vs PFSS
+===================================================
+"""
 import matplotlib.pyplot as plt
 import numpy as np
 from sunkit_magex import pfss
