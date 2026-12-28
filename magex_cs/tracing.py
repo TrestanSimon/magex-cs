@@ -291,7 +291,7 @@ class SCSTracer(Tracer):
 
             if trapped:
                 # Continue along the cusp surface to an inversion line
-                line, above = self._along_cusp(line[-1], output)
+                line, above, leg = yield from self._along_cusp(line[-1], above, output)
                 pieces.append(line)
                 leg = yield from self._leg(line[-1], above, output)
             else:
@@ -361,29 +361,78 @@ class SCSTracer(Tracer):
         polarity, _, _, _, br_above = self._at_the_cusp_surface(line[-1], output)
         return br_above < 0 and polarity == self._at_the_cusp_surface(line[0], output)[0]
 
-    def _along_cusp(self, xyz, output):
+    def _along_cusp(self, xyz, above, output):
         """
-        The path along the cusp surface from ``xyz``, a point where the field on both sides points at the cusp
-        surface, toward the mixture of the two fields that has no radial component. It leads to the inversion
-        line, where the line can go on downward, or out of the band, where it can go on upward.
+        The way forward from a point where the field on both sides points at the cusp surface is along the surface
+        in the direction of the mixture of the two fields that has no radial component. This leads to the inversion
+        line and across it. On the other side, both fields point away from the surface, so the line leaves into the
+        region that it came from (``above`` the surface or not), where as much flux has left into that region as came
+        in between the start and the inversion line. So lines keep their order. If the band ends before that, the line
+        goes on there: upward on the side of the inversion line that it started on, and downward on the other.
 
-        Returns the points and whether the line goes on above the cusp surface.
+        Returns the points, whether the line continues on above the cusp surface, and the leg along which it does.
         """
-        x = xyz * (output.r_cusp / np.linalg.norm(xyz))
-        points = [x]
-        step = self.step_size * output.region1.grid.ds * output.r_cusp
-        first, below, above, br_below, br_above = self._at_the_cusp_surface(x, output)
-        for _ in range(int(np.pi * output.r_cusp / step)):
-            along = (br_below * above - br_above * below) / (br_below - br_above)
-            x = x + step * along / np.linalg.norm(along)
-            x = x * (output.r_cusp / np.linalg.norm(x))
-            points.append(x)
-            polarity, below, above, br_below, br_above = self._at_the_cusp_surface(x, output)
-            if polarity != first:
-                return np.array(points), False
-            if br_above >= 0:
+        position = xyz * (output.r_cusp / np.linalg.norm(xyz))
+        path = [position]
+        step_length = self.step_size * output.region1.grid.ds * output.r_cusp
+        max_steps = int(2 * np.pi * output.r_cusp / step_length)  # once around the cusp surface
+
+        starting_polarity, b_below, b_above, br_below, br_above = self._at_the_cusp_surface(position, output)
+        on_starting_side = True  # of the inversion line
+        inflow = abs(br_above) if above else br_below  # flux per area that comes in at the surface here
+        net_flux = 0.0
+
+        for _ in range(max_steps):
+            # One step along the mixture of the two fields that has no radial component.
+            b_along = br_below * b_above - br_above * b_below
+            if not on_starting_side:
+                b_along = -b_along
+            next_position = position + step_length * b_along / np.linalg.norm(b_along)
+            next_position = next_position * (output.r_cusp / np.linalg.norm(next_position))
+
+            previous_br_below, previous_inflow, was_on_starting_side = br_below, inflow, on_starting_side
+            polarity, b_below, b_above, br_below, br_above = self._at_the_cusp_surface(next_position, output)
+            on_starting_side = polarity == starting_polarity
+
+            inflow = abs(br_above) if above else br_below
+            if not on_starting_side:
+                inflow = -inflow
+
+            if on_starting_side == was_on_starting_side:
+                fraction_before = 0.5
+            else:
+                fraction_before = previous_br_below / (previous_br_below + br_below)
+            step_flux = fraction_before * previous_inflow + (1 - fraction_before) * inflow
+
+            if not on_starting_side and net_flux + step_flux <= 0:  # the line leaves within this step
+                if net_flux > 0:
+                    exit_position = position + (next_position - position) * (net_flux / -step_flux)
+                else:
+                    exit_position = next_position
+
+                leg = yield from self._leg(exit_position, above, output)
+                if above and len(leg) < 2:
+                    path.append(exit_position)
+                    break
+
+                # The field above the surface divides close to the inversion line, but not exactly there. A line
+                # that leaves between the two comes down on the side it started from, so go on until it does not.
+                returns_to_starting_side = (
+                    above and self._at_cusp(leg[-1], True, output)
+                    and self._at_the_cusp_surface(leg[-1], output)[0] == starting_polarity
+                )
+                if not returns_to_starting_side:
+                    return np.array([*path, exit_position]), above, leg
+
+            net_flux = max(net_flux + step_flux, 0.0)
+            position = next_position
+            path.append(position)
+
+            if br_above >= 0:  # the band ended
                 break
-        return np.array(points), True
+
+        leg = yield from self._leg(path[-1], on_starting_side, output)
+        return np.array(path), on_starting_side, leg
 
     def _at_cusp(self, xyz, above, output):
         grid = (output.region2 if above else output.region1).grid
