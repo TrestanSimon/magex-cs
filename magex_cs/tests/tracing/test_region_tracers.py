@@ -7,7 +7,7 @@ from astropy.coordinates import SkyCoord
 from magex_cs.solver import solve
 from magex_cs.tests.maps import dipole_axis, dipole_map
 from magex_cs.tests.models import build, scs_of
-from magex_cs.tracing import PythonTracer, ShellPerformanceTracer, grid_frame_skycoord, grid_frame_xyz
+from magex_cs.tracing import PythonTracer, RegionPerformanceTracer, grid_frame_skycoord, grid_frame_xyz
 
 R_CUSP, R_OUTER, NR = 2.5, 21.5, 40
 
@@ -23,7 +23,7 @@ def test_grid_frame_round_trip():
     np.testing.assert_allclose(back.lat.to_value(u.deg), seeds.lat.to_value(u.deg))
 
 
-@pytest.mark.parametrize('tracer', [ShellPerformanceTracer(), PythonTracer()], ids=['performance', 'python'])
+@pytest.mark.parametrize('tracer', [RegionPerformanceTracer(), PythonTracer()], ids=['performance', 'python'])
 def test_tracing_open_and_closed_lines_of_a_dipole(tracer):
     out = solve(dipole_map(0), 60, 15.0)
     lat = [80, 10, -10, -80] * u.deg
@@ -52,7 +52,7 @@ def test_lines_near_a_pole_have_the_exact_footpoints(azimuth):
     sin_foot = sin_psi * np.sqrt(flux(r_start) / flux(1))
     exact = (np.sign(cos_psi) * np.sqrt(1 - sin_foot**2))[:, None] * axis + (sin_foot / sin_psi)[:, None] * across
 
-    lines = ShellPerformanceTracer().trace(grid_frame_skycoord(start * r_start, out), out)
+    lines = RegionPerformanceTracer().trace(grid_frame_skycoord(start * r_start, out), out)
     error = []
     for line, foot in zip(lines, exact):
         xyz = grid_frame_xyz(line.coords, out)
@@ -74,7 +74,7 @@ def test_a_line_can_start_at_a_pole(lat):
     assert r.max() > 2.4
 
 
-@pytest.mark.parametrize('tracer', [ShellPerformanceTracer(), PythonTracer()], ids=['performance', 'python'])
+@pytest.mark.parametrize('tracer', [RegionPerformanceTracer(), PythonTracer()], ids=['performance', 'python'])
 def test_lines_above_a_cusp_surface(tracer):
     out = scs_of('from_cusp_br', 0, NR, R_CUSP, R_OUTER)
     lat = [60, 20, -20, -60] * u.deg

@@ -135,7 +135,7 @@ class RegionOutput(_pfss.Output):
         return [m.wcs.pixel_to_world(c[:, 1], c[:, 0]) for c in contours]
 
     def _default_tracer(self):
-        return _tracing.ShellPerformanceTracer()
+        return _tracing.RegionPerformanceTracer()
 
     def trace(self, tracer=None, seeds=None):
         if seeds is None:

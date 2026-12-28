@@ -7,7 +7,7 @@ from astropy.coordinates import SkyCoord
 from magex_cs.solver import solve
 from magex_cs.tests.maps import dipole_map
 from magex_cs.tests.models import build
-from magex_cs.tracing import ShellPerformanceTracer, grid_frame_xyz
+from magex_cs.tracing import RegionPerformanceTracer, grid_frame_xyz
 
 
 @pytest.fixture(scope='module')
@@ -53,7 +53,7 @@ def test_current_sheet_is_the_polarity_inversion_line(aligned_dipole):
 def test_default_tracer_of_a_region_output(seeds):
     potential_out = build('potential')
     default = potential_out.trace(seeds)
-    explicit = potential_out.trace(ShellPerformanceTracer(), seeds)
+    explicit = potential_out.trace(RegionPerformanceTracer(), seeds)
     for a, b in zip(default, explicit):
         np.testing.assert_array_equal(a.coords.radius.value, b.coords.radius.value)
-    assert potential_out._default_tracer().__class__ is ShellPerformanceTracer
+    assert potential_out._default_tracer().__class__ is RegionPerformanceTracer

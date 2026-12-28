@@ -7,7 +7,7 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord
 
 from magex_cs.tests.models import ALL, R_OUTER, WITH_SHEET, build
-from magex_cs.tracing import ShellPerformanceTracer, grid_frame_xyz
+from magex_cs.tracing import RegionPerformanceTracer, grid_frame_xyz
 
 LON = np.array([0, 20, 100, 200, 300, 40, 250]) * u.deg
 LAT = np.array([80, 25, 45, 65, -30, -55, -70]) * u.deg
@@ -36,7 +36,7 @@ def test_field_lines_follow_the_field(name, tracer):
     # That is, a field line is everywhere tangent to B.
     out = build(name)
     cosines = []
-    lines = (out.trace(_seeds(out)) if tracer == 'default' else out.trace(ShellPerformanceTracer(), _seeds(out)))
+    lines = (out.trace(_seeds(out)) if tracer == 'default' else out.trace(RegionPerformanceTracer(), _seeds(out)))
     for fl in lines:
         xyz = grid_frame_xyz(fl.coords, out)
         mid = 0.5 * (xyz[1:] + xyz[:-1])

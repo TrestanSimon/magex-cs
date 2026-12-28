@@ -14,7 +14,7 @@ from sunkit_magex.pfss.tracing import PerformanceTracer, PythonTracer, Tracer
 
 from magex_cs.grid import RegionGrid
 
-__all__ = ["ShellPerformanceTracer", "PythonTracer", "SCSTracer", "b_magnitude", "grid_frame_skycoord", "grid_frame_xyz"]
+__all__ = ["RegionPerformanceTracer", "PythonTracer", "SCSTracer", "b_magnitude", "grid_frame_skycoord", "grid_frame_xyz"]
 
 
 #: The vector grids of the outputs traced last, by the axis the grid is turned to (None: as it is). A line of
@@ -28,7 +28,7 @@ _TURNED_AXES = np.array([
 ], dtype=float)
 
 
-class ShellPerformanceTracer(PerformanceTracer):
+class RegionPerformanceTracer(PerformanceTracer):
     r"""
     `~sunkit_magex.pfss.tracing.PerformanceTracer` for an output defined on a
     `~magex_cs.grid.RegionGrid`.
@@ -199,7 +199,7 @@ class SCSTracer(Tracer):
         self.step_size = step_size
 
     def _sub(self, refine=1):
-        return ShellPerformanceTracer(max_steps=self.max_steps, step_size=self.step_size / refine)
+        return RegionPerformanceTracer(max_steps=self.max_steps, step_size=self.step_size / refine)
 
     def trace(self, seeds, output):
         self.validate_seeds(seeds)
