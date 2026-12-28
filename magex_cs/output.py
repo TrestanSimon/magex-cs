@@ -1,3 +1,5 @@
+from functools import cached_property
+
 import numpy as np
 from sunkit_magex import pfss as _pfss
 
@@ -48,6 +50,15 @@ class RegionOutput(_pfss.Output):
     def bunit(self):
         unit = self._unit if self._unit is not None else self.input_map.unit
         return u.dimensionless_unscaled if unit is None else unit
+
+    @cached_property
+    def coordinate_frame(self):
+        """Coordinate frame of the input map, as for `sunkit_magex.pfss.Output`."""
+        return super().coordinate_frame
+
+    @cached_property
+    def _lon0(self):
+        return super()._lon0
 
     @property
     def bg(self):
@@ -133,6 +144,13 @@ class RegionOutput(_pfss.Output):
             raise TypeError("trace() needs seeds")
         if tracer is None:
             tracer = self._default_tracer()
+        radii = np.atleast_1d(seeds.radius.to_value(u.R_sun))
+        r_in, r_out = self.grid.r_inner, self.grid.r_outer
+        if np.any(radii < r_in * (1 - 1e-9)) or np.any(radii > r_out * (1 + 1e-9)):
+            raise ValueError(
+                f"Seeds must lie within the domain, {r_in:.4g} to {r_out:.4g} R_sun, "
+                f"got radii from {radii.min():.4g} to {radii.max():.4g} R_sun"
+            )
         return super().trace(tracer, seeds)
 
     def bvec_xyz(self, xyz):
@@ -155,15 +173,15 @@ class RegionOutput(_pfss.Output):
         def finish_integration(t, coord):
             r = np.linalg.norm(coord)
             return (r - self.grid.r_inner) * (r - self.grid.r_outer)
+
         finish_integration.terminal = True
 
         def fun(t, y):
             return self._bTrace(t, y, direction)
 
         res = scipy.integrate.solve_ivp(
-            fun, (0, 1e4), start_point,
-            method='RK23', rtol=rtol, atol=atol, events=finish_integration
-        )
+            fun, (0, 1e4), start_point, method='RK23',
+            rtol=rtol, atol=atol, events=finish_integration)
         return res.y
 
 

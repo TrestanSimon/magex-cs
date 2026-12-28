@@ -192,6 +192,7 @@ def grid_frame_skycoord(xyz, output):
 
 class SCSTracer(Tracer):
     MAX_CROSSINGS = 20
+    TOGETHER = 256  # Number of lines traced together
 
     def __init__(self, max_steps='auto', step_size=0.5):
         self.max_steps = max_steps
@@ -204,24 +205,58 @@ class SCSTracer(Tracer):
         self.validate_seeds(seeds)
         if getattr(output, 'region1', None) is None or not hasattr(output, 'region2'):
             return self._sub().trace(seeds, output)
+        xyz = grid_frame_xyz(seeds, output)
         lines = []
-        for xyz in grid_frame_xyz(seeds, output):
-            above = np.linalg.norm(xyz) > output.r_cusp * (1 + 1e-9)
-            line = self._piece(xyz, above, output)
-            if len(line):
-                before = self._continue(line[::-1], above, output)
-                after = self._continue(line, above, output)
-                line = np.vstack((before[::-1], line, after))
-            line = self._orient_along_b(line, output.region1, output.r_cusp)
-            lines.append(fieldline.FieldLine(line[:, 0], line[:, 1], line[:, 2], output))
-        return fieldline.FieldLines(lines)
+        for start in range(0, len(xyz), self.TOGETHER):
+            lines += self._trace_together([self._line(seed, output) for seed in xyz[start:start + self.TOGETHER]], output)
+        lines = self._orient_along_b(lines, output.region1, output.r_cusp)
+        return fieldline.FieldLines([fieldline.FieldLine(*line.T, output) for line in lines])
 
-    def _piece(self, xyz, above, output, refine=1):
+    def _trace_together(self, lines, output):
+        """
+        The results of the generators ``lines``. Each of them follows one line, and yields when it needs a piece
+        (see `_piece`). The pieces that all of them wait for are traced in one call, which is much faster than one
+        call for each piece.
+        """
+        results, waiting = [None] * len(lines), {}
+
+        def go_on(i, piece):
+            try:
+                waiting[i] = lines[i].send(piece)
+            except StopIteration as end:
+                results[i] = end.value
+
+        for i in range(len(lines)):
+            go_on(i, None)
+        while waiting:
+            wanted, waiting = waiting, {}
+            for kind in {(above, refine) for _, above, refine in wanted.values()}:
+                index = [i for i, (_, *this) in wanted.items() if tuple(this) == kind]
+                above, refine = kind
+                region = output.region2.unsigned() if above else output.region1
+                pieces = self._sub(refine).trace_xyz(np.array([wanted[i][0] for i in index]), region)
+                for i, piece in zip(index, pieces):
+                    go_on(i, piece)
+        return results
+
+    def _line(self, xyz, output):
+        """
+        The whole line through ``xyz``.
+        """
+        above = bool(np.linalg.norm(xyz) > output.r_cusp * (1 + 1e-9))
+        line = yield from self._piece(xyz, above)
+        if len(line):
+            before = yield from self._continue(line[::-1], above, output)
+            after = yield from self._continue(line, above, output)
+            line = np.vstack((before[::-1], line, after))
+        return line
+
+    @staticmethod
+    def _piece(xyz, above, refine=1):
         """
         The line through ``xyz`` in one region (the unsigned field if ``above``), as xyz in path order.
         """
-        region = output.region2.unsigned() if above else output.region1
-        return self._sub(refine).trace_xyz(xyz[None], region)[0]
+        return (yield xyz, above, refine)
 
     def _continue(self, line, above, output):
         """
@@ -234,7 +269,7 @@ class SCSTracer(Tracer):
                 break
 
             # 1. The piece stops up to a step short of the cusp surface. Now go the rest of the way.
-            landing = self._landing(line, above, output)
+            landing = yield from self._landing(line, above, output)
             if len(landing):
                 pieces.append(landing)
                 line = np.vstack((line, landing))
@@ -249,7 +284,7 @@ class SCSTracer(Tracer):
             trapped = above and self._ends_trapped(line, output)
 
             if not trapped:
-                leg = self._leg(line[-1], not above, output)
+                leg = yield from self._leg(line[-1], not above, output)
                 # From below: the line has come up into the band. Above the cusp surface there is no leg, or
                 # only the one along which an arch comes down to this point.
                 trapped = not above and (len(leg) < 2 or self._ends_trapped(leg[::-1], output))
@@ -258,7 +293,7 @@ class SCSTracer(Tracer):
                 # Continue along the cusp surface to an inversion line
                 line, above = self._along_cusp(line[-1], output)
                 pieces.append(line)
-                leg = self._leg(line[-1], above, output)
+                leg = yield from self._leg(line[-1], above, output)
             else:
                 above = not above
 
@@ -278,7 +313,7 @@ class SCSTracer(Tracer):
         """
         if len(line) < 2:
             return np.empty((0, 3))
-        piece = self._piece(line[-1], above, output, refine=10)
+        piece = yield from self._piece(line[-1], above, refine=10)
         if len(piece) < 2:
             return np.empty((0, 3))
         i = np.argmin(np.linalg.norm(piece - line[-1], axis=1))
@@ -291,9 +326,9 @@ class SCSTracer(Tracer):
         The piece that continues from ``end`` on the other side of the cusp surface.
         """
         start = end * (output.r_cusp * (1 + (1e-6 if above else -1e-6)) / np.linalg.norm(end))
-        piece = self._piece(start, above, output)
-        if len(piece) < 2:
-            piece = self._piece(start, above, output, refine=10)
+        piece = yield from self._piece(start, above)
+        if len(piece) < 2:                                   # it is back at the cusp surface within a step
+            piece = yield from self._piece(start, above, refine=10)
         if len(piece) < 2:
             return piece
 
@@ -358,23 +393,28 @@ class SCSTracer(Tracer):
         return abs(r - r_cusp) <= min(near, abs(r - other))
 
     @staticmethod
-    def _orient_along_b(line, r1, r_cusp):
+    def _orient_along_b(lines, r1, r_cusp):
         """
-        Order the points along the signed field, as the pfss tracers do (the
+        Order the points of each line along the signed field, as the pfss tracers do (the
         solar footpoint first for outward field), which sets
         `~sunkit_magex.pfss.fieldline.FieldLine.polarity`.
         """
-        if len(line) < 3:
-            return line
-        r = np.linalg.norm(line, axis=1)
-        if r[0] > r[-1]:
-            line, r = line[::-1], r[::-1]
-        n_below = np.argmax(r >= 0.98 * r_cusp) if np.any(r >= 0.98 * r_cusp) else len(r)
-        if n_below == 0:
-            return line
-        k = min(n_below // 2, len(line) - 2)
-        b = r1.bvec_xyz(line[k]).value[0]
-        return line if np.dot(line[k + 1] - line[k], b) > 0 else line[::-1]
+        lines, middle = list(lines), {}
+        for i, line in enumerate(lines):
+            if len(line) < 3:
+                continue
+            r = np.linalg.norm(line, axis=1)
+            if r[0] > r[-1]:
+                lines[i], r = line[::-1], r[::-1]
+            n_below = np.argmax(r >= 0.98 * r_cusp) if np.any(r >= 0.98 * r_cusp) else len(r)
+            if n_below > 0:
+                middle[i] = min(n_below // 2, len(line) - 2)
+        if middle:
+            field = r1.bvec_xyz(np.array([lines[i][k] for i, k in middle.items()])).value
+            for (i, k), b in zip(middle.items(), field):
+                if np.dot(lines[i][k + 1] - lines[i][k], b) <= 0:
+                    lines[i] = lines[i][::-1]
+        return lines
 
 
 def b_magnitude(fline, output):
