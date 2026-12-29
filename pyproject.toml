@@ -38,6 +38,7 @@ docs = [
   "sphinx",
   "sphinx-automodapi",
   "sphinx-changelog",
+  "sphinx-gallery>=0.15",
   "sunpy-sphinx-theme",
   "packaging",
 ]
