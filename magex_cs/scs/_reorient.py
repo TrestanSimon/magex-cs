@@ -27,9 +27,16 @@ def reoriented_region(br_cusp, meta, grid, a=0.0, br_unsigned=None, r_ss=None):
     a : float
     br_unsigned : numpy.ndarray, optional
         Boundary :math:`B_r` for the unsigned field.
-        Default :math:`|B_r|`; the vector least-squares fit is passed instead for ``cusp_fit='vector'``.
-    outer : {'radial', 'infinity'}
-        Outer condition of the unsigned field.
+        Default :math:`|B_r|`; the vector least-squares fit is passed instead for
+        ``cusp_fit='vector'``.
+    r_ss : float, optional
+        Source surface radius, at or below the outer edge of ``grid``. The
+        tangential field is zero there, and beyond it the field is radial with
+        :math:`B_r \propto r^{-2}`. Default: none, the field decays to infinity.
+
+    Returns
+    -------
+    b, b_unsigned, footpoints : numpy.ndarray
     """
     if br_unsigned is None:
         br_unsigned = np.abs(br_cusp)
@@ -43,6 +50,11 @@ def reoriented_region(br_cusp, meta, grid, a=0.0, br_unsigned=None, r_ss=None):
 
 
 def _field_with_source_surface(br_unsigned, meta, grid, a, r_ss):
+    """
+    The unsigned field with a source surface at ``r_ss``, on all layers of
+    ``grid``. Layers beyond ``r_ss`` (``grid.r_outer > r_ss``) are radial:
+    the tangential field is zero and :math:`B_r` falls as :math:`r^{-2}`.
+    """
     rho_ss = np.log(r_ss)
     if r_ss >= grid.r_outer * (1 - 1e-12):
         b, _ = region_field(br_unsigned, meta, grid.r_inner, r_ss, a, grid.rg, outer='radial', monopole=True)
@@ -68,6 +80,20 @@ def _to_phi_s(v):
 
 
 def trace_footpoints(b, grid):
+    r"""
+    Map every grid point back to the inner edge of ``grid`` along ``b``.
+
+    Along a field line :math:`d\hat{n}/d\rho = \mathbf{B}_t / B_r`, with
+    :math:`\hat{n}` the angular position and :math:`\mathbf{B}_t` the
+    tangential field. Where the unsigned field has :math:`B_r` below ``BR_FLOOR`` of
+    :math:`|B|` (next to the sheet, or if it has inward field) the footpoint
+    is approximate.
+
+    Returns
+    -------
+    numpy.ndarray
+        Footpoint unit vectors, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+    """
     n, th_hat, ph_hat = grid.unit_vectors()
     pts = (grid.pg, grid.sg)
     dr = grid.dr

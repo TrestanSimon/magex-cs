@@ -18,6 +18,7 @@ def schmidt_legendre(cth, nmax):
     -------
     P, dP : numpy.ndarray
         Shape ``(nmax + 1,  nmax + 1) + cth.shape``, indexed ``[n, m]``.
+        Entries with ``m > n`` are zero.
     """
     cth = np.asarray(cth, dtype=float)
     res = special.assoc_legendre_p_all(nmax, nmax, cth, norm=True, diff_n=1)
@@ -37,6 +38,11 @@ def _check_longitudes(pc):
 
 
 def _longitude_sums(f, pc, nmax):
+    r"""
+    :math:`\sum_k f_k \cos(m\phi_k)` and :math:`\sum_k f_k \sin(m\phi_k)`
+    along the last axis, for ``m = 0 .. nmax``, with `scipy.fft.rfft`.
+    Shape ``f.shape[:-1] + (nmax + 1,)``.
+    """
     m = np.arange(nmax + 1)
     F = fft.rfft(f, axis=-1)[..., :nmax + 1] * np.exp(-1j * m * _check_longitudes(pc))
     return F.real, -F.imag
@@ -51,6 +57,8 @@ def fit_cusp_vector(br, bt, bp, sc, pc, nmax, K):
     br, bt, bp : numpy.ndarray
         Field on cell centers, shape ``(ns, nphi)``.
     sc, pc : numpy.ndarray
+        :math:`\\cos\theta` and :math:`\\phi` of the cell centers
+        (``pc`` equally spaced).
     nmax : int
         Must be less than ``nphi / 2``.
     K : numpy.ndarray
@@ -126,7 +134,24 @@ def cusp_K(nmax, a, r_cusp, r_ss):
 
 def vector_fit_boundary(b_top, br_cusp, grid, a, nmax, r_ss=None):
     """
-    B_r just above the cusp surface from a least-squares fit to the reoriented vector field just below it.
+    B_r just above the cusp surface from a least-squares fit to the
+    reoriented vector field just below it.
+
+    Parameters
+    ----------
+    b_top : numpy.ndarray
+        Field below the cusp surface on its grid points, shape
+        ``(nphi + 1, ns + 1, 3)``, components (B_phi, B_theta, B_r).
+    br_cusp : numpy.ndarray
+        :math:`B_r` on the cusp surface at the cell centers, ``(ns, nphi)``.
+    grid : magex_cs.grid.RegionGrid
+        The grid above the cusp surface (``r_inner`` is the cusp radius).
+    a : float
+        Current scale length of the field above the cusp surface.
+    nmax : int
+    r_ss : float, optional
+        Source surface radius of the field above the cusp surface. Default: it
+        decays to infinity.
     """
     bt = corners_to_centers(b_top[..., 1]).T
     bp = corners_to_centers(b_top[..., 0]).T

@@ -13,21 +13,27 @@ __all__ = ["Output"]
 
 class Output(RegionOutput):
     """
-    Output of the Schatten current sheet model.
+    Output of the Schatten current sheet model (`magex_cs.scs.scs`).
 
     Parameters
     ----------
     b : numpy.ndarray
-        Field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+        Field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``,
+        components (B_phi, B_theta, B_r).
     grid : magex_cs.grid.RegionGrid
     input_map : sunpy.map.GenericMap
         Photospheric field.
-    region1, region2 : magex_cs.output.SheetOutput
-        Regions below and above the cusp surface.
+    region1 : magex_cs.output.RegionOutput
+        Region below the cusp surface.
+    region2 : magex_cs.output.SheetOutput
+        Region above the cusp surface. None if the model was built from the
+        cusp surface field alone.
     a1, a2 : float
         Current scale lengths above and below the cusp surface.
+        (0 for a potential field).
     r_ss : float
-        Source surface radius of the field above the cusp surface.
+        Source surface radius of the field above the cusp surface, or None if
+        it decays to infinity.
     unit : astropy.units.Unit, optional
     """
     def __init__(self, b, grid, input_map, region1, region2, a1, a2, r_ss=None, unit=None):
@@ -68,6 +74,10 @@ class Output(RegionOutput):
 
     @property
     def footpoints(self):
+        """
+        Cusp-surface footpoints of the region above the cusp surface on
+        ``region2.grid``.
+        """
         return self.region2.footpoints
 
     def near_sheet_report(self, br_fraction=0.05):
@@ -110,6 +120,10 @@ class Output(RegionOutput):
         }
 
     def interface_current(self):
+        """
+        Jump in the tangential field across the cusp surface, as a map
+        in the units of the field.
+        """
         if self.region1 is None:
             raise ValueError("There is no field below the cusp surface in this model.")
         jump = self.region2.bg.value[:, :, 0, :2] - self.region1.bg.value[:, :, -1, :2]
@@ -119,10 +133,17 @@ class Output(RegionOutput):
 
     @property
     def cusp_surface_br(self):
+        """
+        :math:`B_r` on the cusp surface.
+        """
         return self.region2.br_map(self.r_cusp * u.R_sun)
 
     @u.quantity_input
     def br_map(self, radius: u.R_sun):
+        """
+        Radial field at ``radius``. Above the outer boundary the field is
+        radial with :math:`B_r \\propto r^{-2}` if there is a source surface.
+        """
         r = radius.to_value(u.R_sun)
         if r > self.r_outer:
             if self.r_ss is None:

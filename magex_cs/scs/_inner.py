@@ -1,3 +1,7 @@
+"""
+The field below the cusp surface (private: `magex_cs.scs.Input` wraps
+the output it is given).
+"""
 import numpy as np
 
 from magex_cs._checks import check_current_scale, check_cusp_radius, validate_br_map
@@ -5,8 +9,21 @@ from magex_cs.grid import RegionGrid, resample_layers
 
 
 class _InnerField:
-    """
+    r"""
     Field of an inner solution, evaluated on the cusp surface and below.
+
+    Parameters
+    ----------
+    output : sunkit_magex.pfss.Output or magex_cs.output.RegionOutput
+        Inner solution whose grid starts at :math:`r = 1`, for example,the
+        result of `magex_cs.solver.solve`.
+    r_cusp : float, optional
+        Cusp surface radius, no larger than the outer radius of ``output``.
+        Default: the outer radius of ``output``. If it falls between layers
+        of ``output``, the field is interpolated linearly in :math:`\ln r`.
+    a : float, optional
+        Current scale length of the field, in solar radii.
+        Default: ``output.a`` if it has one, else 0 (potential field)
     """
     def __init__(self, output, r_cusp=None, a=None):
         rg = np.asarray(output.grid.rg, dtype=float)
@@ -24,6 +41,9 @@ class _InnerField:
 
     @classmethod
     def from_cusp_br(cls, br, r_cusp):
+        """
+        :math:`B_r` on the cusp surface (a `sunpy.map.GenericMap`).
+        """
         validate_br_map(br)
         check_cusp_radius(r_cusp)
         self = cls.__new__(cls)
@@ -41,11 +61,27 @@ class _InnerField:
 
     @property
     def r_inner(self):
+        """
+        Radius at which the domain of the model starts.
+        """
         return 1.0 if self.has_interior else self.r_cusp
 
     def interior(self, ns, nphi, nr):
         r"""
-        The field from :math:`r = 1` to ``r_cusp`` on ``nr`` equal layers in :math:`\ln r`.
+        The field from :math:`r = 1` to ``r_cusp`` on ``nr`` equal layers in
+        :math:`\ln r`.
+
+        Returns
+        -------
+        grid : magex_cs.grid.RegionGrid
+        b : numpy.ndarray
+            Field on grid points, ``(nphi + 1, ns + 1, nr + 1, 3)``, components
+            (B_phi, B_theta, B_r).
+        br_cusp : numpy.ndarray
+            :math:`B_r` on the cusp surface at cell centers, ``(ns, nphi)``.
+        br_centers : numpy.ndarray
+            :math:`B_r` at cell centers on every layer, ``(nphi, ns, nr + 1)``,
+            which is the photospheric map on the first layer.
         """
         out = self.output
         src = np.asarray(out.grid.rg, dtype=float)
@@ -70,6 +106,9 @@ class _InnerField:
 
     @property
     def br_cusp(self):
+        """
+        :math:`B_r` on the cusp surface at cell centers, ``(ns, nphi)``.
+        """
         if self._br_cusp is None:
             ns, nphi = self.map.data.shape
             _, _, self._br_cusp, _ = self.interior(ns, nphi, 2)
