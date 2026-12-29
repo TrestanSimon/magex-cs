@@ -23,6 +23,7 @@ authors = [
 ]
 dependencies = [
   "sunkit-magex>=1.1",
+  "threadpoolctl>=3.2",
 ]
 dynamic = ["version"]
 
