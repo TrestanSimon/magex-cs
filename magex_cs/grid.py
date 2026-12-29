@@ -34,8 +34,13 @@ class RegionGrid(Grid):
         Inner radius of the shell, in solar radii.
     r_outer : float
         Outer radius of the shell, in solar radii.
-    """
 
+    Notes
+    -----
+    ``rss`` is set to ``r_outer`` so that code inherited from
+    `sunkit_magex.pfss` that means "outer boundary" when it says ``rss``
+    keeps working.
+    """
     def __init__(self, ns, nphi, nr, r_inner, r_outer):
         if not (0 < r_inner < r_outer):
             raise ValueError(f"Need 0 < r_inner < r_outer, got r_inner={r_inner}, r_outer={r_outer}.")
@@ -103,7 +108,15 @@ class RegionGrid(Grid):
 
 def resample_layers(b, src, dst, method='cubic'):
     """
-    Linearly interpolate ``b`` from coordinates ``src`` to ``dst``.
+    Interpolate ``b`` from coordinates ``src`` to ``dst``.
+
+    Parameters
+    ----------
+    method : {'cubic', 'linear'}
+        ``'cubic'``: a cubic spline through the layers (not-a-knot ends), which keeps the
+        finite-difference divergence of the interpolated field second order in the layer
+        spacing. ``'linear'``: piecewise linear, whose error in the radial derivative falls only
+        as the layer spacing. Cubic reproduces the layers themselves to round-off.
     """
     if method not in ('cubic', 'linear'):
         raise ValueError("method must be 'cubic' or 'linear'")
@@ -121,5 +134,6 @@ def resample_layers(b, src, dst, method='cubic'):
 def corners_to_centers(v):
     """
     Average a grid-point array to cell centers.
+    ``(nphi + 1, ns + 1, ...)`` to ``(nphi, ns, ...)``.
     """
     return 0.25 * (v[:-1, :-1] + v[1:, :-1] + v[:-1, 1:] + v[1:, 1:])

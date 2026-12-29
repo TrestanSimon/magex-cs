@@ -1,3 +1,6 @@
+"""
+The field solver shared by all models.
+"""
 import warnings
 
 import numpy as np
@@ -70,6 +73,16 @@ def region_field(br_inner, meta, r_in, r_out, a, target_rg, *, outer='radial', m
         as the square of the layer spacing, so this is worth 3x in accuracy.
     interpolation : {'cubic', 'linear'}
         How the solver's layers are interpolated onto ``target_rg``.
+
+    Returns
+    -------
+    b : numpy.ndarray
+        Field on grid points, shape ``(nphi + 1, ns + 1, len(target_rg), 3)``,
+        components (B_phi, B_theta, B_r).
+    br_centers : numpy.ndarray
+        :math:`B_r` on the cell centers of each layer, shape
+        ``(ns, nphi, len(target_rg))``. The last layer is the boundary for a
+        region above this one.
     """
     if outer not in ('radial', 'infinity'):
         raise ValueError("outer must be 'radial' or 'infinity'")
@@ -192,6 +205,28 @@ def solve(br, nr, r_outer, a=0.0, r_ss=None, interpolation='cubic'):
     r"""
     The field that has the photospheric :math:`B_r` ``br`` at :math:`r = 1`, from there to
     ``r_outer``, and either decays to infinity or is radial at a source surface.
+
+    Parameters
+    ----------
+    br : sunpy.map.GenericMap
+        Photospheric radial field, a full-Sun CEA map as for
+        `sunkit_magex.pfss.Input`, on a regularly spaced grid in :math:`\phi` and
+        :math:`s = \cos\theta`.
+    nr : int
+        Number of radial cells between :math:`r = 1` and ``r_outer``.
+    r_outer : float
+        Where the output stops, in solar radii.
+    a : float
+        Length scale of the horizontal volume currents, in solar radii.
+    r_ss : float, optional
+        Source surface radius, at or above ``r_outer``.
+        Default: none, the field decays to infinity.
+    interpolation : {'cubic', 'linear'}
+        How the layers the field is solved on are interpolated onto the ``nr`` output layers.
+
+    Returns
+    -------
+    magex_cs.output.RegionOutput
     """
     validate_br_map(br)
     check_cusp_radius(r_outer)

@@ -25,15 +25,16 @@ class RegionOutput(_pfss.Output):
     Parameters
     ----------
     b : numpy.ndarray
-        Signed field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
-    b_unsigned : numpy.ndarray
-        The potential field of :math:`|B_r|` (before polarity is restored).
-    footpoints : numpy.ndarray
-        Unit vectors of each grid point's footpoint on the cusp surface, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+        Signed field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``,
+        components (B_phi, B_theta, B_r) as in `sunkit_magex.pfss.Output.bg`.
     grid : magex_cs.grid.RegionGrid
     input_map : sunpy.map.GenericMap
-        Cusp surface radial field.
+        Radial field on the inner boundary.
     unit : astropy.units.Unit, optional
+    br_centers : numpy.ndarray, optional
+        :math:`B_r` on cell centers, shape ``(nphi, ns, nr + 1)``.
+    a : float, optional
+        Current length scale, in solar radii.
     """
     def __init__(self, b, grid, input_map, unit=None, br_centers=None, a=0.0):
         super().__init__(None, None, None, grid, input_map)
@@ -76,6 +77,10 @@ class RegionOutput(_pfss.Output):
 
     @property
     def br_centers(self):
+        """
+        :math:`B_r` on the centers of the cell faces of constant radius, as
+        ``bc[0]`` of `sunkit_magex.pfss.Output`, shape ``(nphi, ns, nr + 1)``.
+        """
         if self._br_centers is None:
             raise NotImplementedError("B_r on cell centers not available for this input.")
         return self._br_centers * self.bunit
@@ -84,10 +89,19 @@ class RegionOutput(_pfss.Output):
         """
         Average a ``(nphi + 1, ns + 1)`` grid-point array to cell centers
         and wrap it in a map with the same WCS as the input.
+
+        Parameters
+        ----------
+        grid_values : numpy.ndarray
+        name : str
+            The map's ``content`` metadata.
         """
         return self._map_from_centers(corners_to_centers(grid_values), name)
 
     def _map_from_centers(self, v, name):
+        """
+        A map of values ``(nphi, ns)`` at cell centers, with the input's WCS.
+        """
         m = sunpy.map.Map((v.T, self.input_map.wcs))
         if 'bunit' in self.input_map.meta:
             m.meta['bunit'] = self.input_map.meta['bunit']
@@ -99,7 +113,7 @@ class RegionOutput(_pfss.Output):
     @u.quantity_input
     def br_map(self, radius: u.R_sun):
         """
-        Radial field at ``radius`` as a map with the input's WCS
+        Radial field at ``radius`` as a map with the input's WCS.
         """
         rho = np.log(radius.to_value(u.R_sun))
         rg = self.grid.rg
@@ -123,7 +137,7 @@ class RegionOutput(_pfss.Output):
     @u.quantity_input
     def current_sheet(self, radius: u.R_sun):
         """
-        Coordinates of the heliospheric current sheet at ``radius``.
+        Coordinates of the current sheet at ``radius``.
 
         Returns
         -------
@@ -138,6 +152,14 @@ class RegionOutput(_pfss.Output):
         return _tracing.RegionPerformanceTracer()
 
     def trace(self, tracer=None, seeds=None):
+        """
+        Trace magnetic field lines.
+
+        Parameters
+        ----------
+        tracer : sunkit_magex.pfss.tracing.Tracer, optional
+        seeds : astropy.coordinates.SkyCoord
+        """
         if seeds is None:
             tracer, seeds = None, tracer
         if seeds is None:
@@ -154,6 +176,21 @@ class RegionOutput(_pfss.Output):
         return super().trace(tracer, seeds)
 
     def bvec_xyz(self, xyz):
+        """
+        Cartesian field at points given in the frame of the grid.
+
+        Parameters
+        ----------
+        xyz : array-like
+            Points, in solar radii, shape ``(3,)`` or ``(N, 3)``. Use
+            `magex_cs.tracing.grid_frame_xyz` for the coordinates of a field line or
+            a `~astropy.coordinates.SkyCoord`.
+
+        Returns
+        -------
+        astropy.units.Quantity
+            Shape ``(N, 3)``, in the field's unit.
+        """
         xyz = np.atleast_2d(np.asarray(xyz, dtype=float))
         rho, s, phi = _pfss.coords.cart2strum(*xyz.T)
         return np.asarray(self._brgi(np.stack((phi, s, rho), axis=-1)), dtype=float) * self.bunit
@@ -186,6 +223,27 @@ class RegionOutput(_pfss.Output):
 
 
 class SheetOutput(RegionOutput):
+    """
+    A `RegionOutput` for the region above a cusp surface.
+
+    Parameters
+    ----------
+    b : numpy.ndarray
+        Signed field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``,
+        components (B_phi, B_theta, B_r).
+    b_unsigned : numpy.ndarray
+        The field before polarity is restored (no current sheet), same shape.
+    footpoints : numpy.ndarray
+        Unit vectors of each grid point's footpoint on the cusp surface,
+        shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
+    grid : magex_cs.grid.RegionGrid
+    input_map : sunpy.map.GenericMap
+        Cusp surface radial field.
+    unit : astropy.units.Unit, optional
+    br_centers : numpy.ndarray, optional
+    a : float, optional
+        Current scale length, as for `RegionOutput`.
+    """
     def __init__(self, b, b_unsigned, footpoints, grid, input_map, unit=None, br_centers=None, a=0.0):
         super().__init__(b, grid, input_map, unit=unit, br_centers=br_centers, a=a)
         self._b_unsigned = b_unsigned
@@ -199,6 +257,9 @@ class SheetOutput(RegionOutput):
         return out * self.bunit
 
     def unsigned(self):
+        """
+        The unsigned field (`bg_unsigned`) as a `RegionOutput` of its own.
+        """
         if self._unsigned is None:
             self._unsigned = RegionOutput(self.bg_unsigned.value, self.grid, self.input_map, unit=self.bunit, a=self.a)
         return self._unsigned
