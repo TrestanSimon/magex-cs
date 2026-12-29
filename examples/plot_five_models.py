@@ -40,7 +40,7 @@ TITLES = {
 
 ###############################################################################
 # Synthetic magnetograms
-# ---------------------
+# ----------------------
 # **Solar minimum** is a dipole along the rotation axis. **Solar maximum** is a tilted dipole with unipolar patches
 # used to simulate mid-latitude coronal holes. These patches are placed so that a pseudostreamer forms on the limb with
 # field lines that stay roughly within the plane of the sky. Additionally, random noise is added to both maps.
