@@ -191,6 +191,35 @@ def grid_frame_skycoord(xyz, output):
 
 
 class SCSTracer(Tracer):
+    r"""
+    Field line tracer for `magex_cs.scs.Output` that traces the *unsigned*
+    field above the cusp surface and the signed field below it.
+
+    The signed field above the cusp surface flips sign across the current
+    sheet. Field lines converge on the sheet, and where one comes within a
+    cell of it the interpolated :math:`B_r` is about zero, so the line can
+    stagnate and turn back when the model should have no such line. The
+    model assigns polarity from footpoints along the *unsigned* field, which is
+    smooth and has :math:`B_r > 0`, so this tracer follows it above the cusp
+    surface and carries the polarity through. Below the cusp surface the signed
+    field is traced as usual, and the pieces are joined at the cusp surface.
+
+    Care must be taken when tracing field lines through a field built using
+    the cusp surface vector fit (``cusp_fit='vector'``). The vector fit cannot
+    match all components at the cusp surface perfectly, and :math:`B_r` will
+    have opposite signs just below and just above the cusp surface in a narrow
+    band next to the current sheet. A line that rises beside the band can arch
+    over and return to the cusp surface. SCSTracer warns if there are such
+    lines, and follows them along the cusp surface to the other side of the
+    inversion line. (See `_along_cusp`.)
+
+    Parameters
+    ----------
+    max_steps, step_size
+        As for `RegionPerformanceTracer`. The last step to the cusp surface
+        is taken in ten smaller ones, so pieces are joined to within about a
+        tenth of a step.
+    """
     MAX_CROSSINGS = 20
     TOGETHER = 256  # Number of lines traced together
 
@@ -206,9 +235,17 @@ class SCSTracer(Tracer):
         if getattr(output, 'region1', None) is None or not hasattr(output, 'region2'):
             return self._sub().trace(seeds, output)
         xyz = grid_frame_xyz(seeds, output)
-        lines = []
+        traced = []
         for start in range(0, len(xyz), self.TOGETHER):
-            lines += self._trace_together([self._line(seed, output) for seed in xyz[start:start + self.TOGETHER]], output)
+            traced += self._trace_together([self._line(seed, output) for seed in xyz[start:start + self.TOGETHER]], output)
+        lines = [line for line, _ in traced]
+        number = sum(along_cusp for _, along_cusp in traced)
+        if number:
+            warnings.warn(
+                f'{number} of {len(lines)} field lines get to the cusp surface in the band next to the '
+                'current sheet where B_r of the vector fit is inward, and the model has no way on for them there. '
+                'SCSTracer follows them along the cusp surface to the other side of the sheet.'
+            )
         lines = self._orient_along_b(lines, output.region1, output.r_cusp)
         return fieldline.FieldLines([fieldline.FieldLine(*line.T, output) for line in lines])
 
@@ -241,15 +278,16 @@ class SCSTracer(Tracer):
 
     def _line(self, xyz, output):
         """
-        The whole line through ``xyz``.
+        The whole line through ``xyz`` and whether a part of it follows the cusp surface (`_along_cusp`).
         """
         above = bool(np.linalg.norm(xyz) > output.r_cusp * (1 + 1e-9))
         line = yield from self._piece(xyz, above)
-        if len(line):
-            before = yield from self._continue(line[::-1], above, output)
-            after = yield from self._continue(line, above, output)
-            line = np.vstack((before[::-1], line, after))
-        return line
+        if not len(line):
+            return line, False
+
+        before, along_cusp_before = yield from self._continue(line[::-1], above, output)
+        after, along_cusp_after = yield from self._continue(line, above, output)
+        return np.vstack((before[::-1], line, after)), along_cusp_before or along_cusp_after
 
     @staticmethod
     def _piece(xyz, above, refine=1):
@@ -263,6 +301,7 @@ class SCSTracer(Tracer):
         Continue following ``line``, a piece in one region in path order.
         """
         pieces = [np.empty((0, 3))]
+        along_cusp = False
         for _ in range(self.MAX_CROSSINGS):
             if not self._at_cusp(line[-1], above, output):
                 # The piece ended at the photosphere or outer boundary (or it ran out of steps)
@@ -291,6 +330,7 @@ class SCSTracer(Tracer):
 
             if trapped:
                 # Continue along the cusp surface to an inversion line
+                along_cusp = True
                 line, above, leg = yield from self._along_cusp(line[-1], above, output)
                 pieces.append(line)
                 leg = yield from self._leg(line[-1], above, output)
@@ -303,7 +343,8 @@ class SCSTracer(Tracer):
 
             line = leg
             pieces.append(line)
-        return np.vstack(pieces)
+
+        return np.vstack(pieces), along_cusp
 
     def _landing(self, line, above, output):
         """

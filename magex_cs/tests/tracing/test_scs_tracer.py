@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 from sunkit_magex import pfss
@@ -9,6 +11,9 @@ from magex_cs import scs
 from magex_cs.tests.maps import dipole_map, quadrupole_map
 from magex_cs.tests.models import VECTOR_FIT, build, rebuild, scs_of
 from magex_cs.tracing import SCSTracer, b_magnitude, grid_frame_skycoord, grid_frame_xyz
+
+# Several tests trace lines through the band of inward B_r on purpose.
+pytestmark = pytest.mark.filterwarnings('ignore:.* follows them along the cusp surface')
 
 R_CUSP, R_OUTER = 2.5, 15.0
 
@@ -57,6 +62,23 @@ def test_no_line_stops_at_the_cusp_surface(name):
         assert np.all(np.linalg.norm(np.diff(xyz, axis=0), axis=1) < 0.08 * r[1:]), i
         n_arches += not fl.is_open and r.max() > 1.01 * R_CUSP
     assert n_arches >= 2
+
+
+@pytest.mark.parametrize('name', VECTOR_FIT)
+def test_warns_about_lines_that_follow_the_cusp_surface(name):
+    # How a line goes on from the band of inward B_r is a convention particular to SCSTracer,
+    # so the tracer should say how many lines need it.
+    out = rebuild(name, dipole_map(0, 90, 90))
+
+    def seeds(lat, r):
+        return SkyCoord(np.full(len(lat), 100) * u.deg, lat * u.deg, r * u.R_sun, frame=out.coordinate_frame)
+
+    with pytest.warns(UserWarning, match=r'^[1-9]\d* of 80 field lines .* B_r of the vector fit is inward'):
+        out.trace(seeds(np.arange(40, 60, 0.25), 1.01))
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        out.trace(seeds(np.arange(-80, 80, 0.5), 0.99 * R_OUTER))
+        out.trace(seeds(np.arange(-30, 30, 2.0), 1.01))
 
 
 @pytest.mark.parametrize(('nphi', 'ns'), [(96, 48), (180, 90)])

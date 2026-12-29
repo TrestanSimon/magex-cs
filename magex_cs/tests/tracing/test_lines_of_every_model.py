@@ -21,6 +21,7 @@ def _seeds(out, lat=None):
 @pytest.mark.parametrize('name', ALL)
 def test_lines_end_at_the_photosphere_or_the_outer_boundary(name):
     warnings.simplefilter('error')
+    warnings.filterwarnings('ignore', '.* follows them along the cusp surface')
     out = build(name)
     lat = np.linspace(-85, 85, 35) * u.deg
     done = []
