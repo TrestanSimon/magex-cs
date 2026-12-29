@@ -18,7 +18,7 @@ from astropy.time import Time
 import sunpy.map
 
 from magex_cs import scs
-from magex_cs.tracing import RegionPerformanceTracer, SCSTracer
+from magex_cs.tracing import RegionPerformanceTracer, SCSTracer, grid_frame_xyz
 
 R_CUSP = 2.5
 R_OUTER = 15.0
@@ -114,6 +114,13 @@ def tracer_for(out):
     return (SCSTracer if isinstance(out, scs.Output) else RegionPerformanceTracer)(max_steps=2000)
 
 
+def lower_region(out):
+    """
+    The field below the cusp surface, or below the source surface for PFSS.
+    """
+    return getattr(out, 'region1', out)
+
+
 def trace(out, angle, radius):
     """
     Trace lines from points in the plane of the sky at radius ``radius`` and angle ``angle``
@@ -189,11 +196,11 @@ def other_foot(line, angle, first):
 def limb_loops(out):
     """
     The closed lines from the limb with the region type that they are in (streamer or pseudostreamer) and the highest
-    loops in the region (one on each side of the null for a pseudostreamer and one for a streamer).
-    A streamer whose loops rise above the cusp surface has another one on each side of the current sheet.
+    loops in the region.
 
     The number of loops per degree is proportional to ``|B_r|`` at their feet.
     """
+    out = lower_region(out)
     angles = np.arange(0.5, 360)
     lines = trace(out, angles, 1.01)
     regions = closed_regions(np.array([int(line.polarity) for line in lines]))
@@ -206,7 +213,7 @@ def limb_loops(out):
     edges[:, 1] += 360 * (edges[:, 1] < edges[:, 0])
 
     fine = np.arange(-90, 630, 0.05)
-    br = np.interp(fine, *br_around(getattr(out, 'region1', out), 0), period=360)
+    br = np.interp(fine, *br_around(out, 0), period=360)
     integral = cumulative_trapezoid(np.abs(br), fine, initial=0)
     closed = np.diff(np.interp(edges, fine, integral)).sum()
     step = (np.interp(270, fine, integral) - closed) / N_OPEN
@@ -230,8 +237,7 @@ def limb_loops(out):
                     loops.append((kind, line))
             done.append((ends[k], ends[k + 1]))
         pair = sorted(pair, key=height)
-        same = kind == 'streamer' and height(pair[1]) < 1.01 * getattr(out, 'r_cusp', R_CUSP)
-        loops += [('highest', line) for line in (pair[1:] if same else pair)]
+        loops += [('highest', line) for line in (pair[1:] if kind == 'streamer' else pair)]
         print(f'    {kind:15s} from {edge[0]:5.1f} to {edge[1] % 360:5.1f} degrees, highest loops at',
               ' and '.join(f'{height(line):.2f}' for line in pair), 'R_sun')
     return loops
@@ -448,11 +454,26 @@ def open_regions(period, out):
         west, north = west / distance, north / distance
         lon = OBSERVER + np.rad2deg(np.arctan2(west, np.sqrt(1 - west**2 - north**2)))
         seeds = SkyCoord(lon * u.deg, np.rad2deg(np.arcsin(north)) * u.deg, 1.01 * u.R_sun, frame=out.coordinate_frame)
-        return np.array([line.polarity for line in out.trace(tracer_for(out), seeds)], dtype=float)
+
+        tracer, below = RegionPerformanceTracer(max_steps=2000), lower_region(out)
+        lines = tracer.trace_xyz(grid_frame_xyz(seeds, out), below)
+        rise = np.array([np.linalg.norm(line[-1]) - np.linalg.norm(line[0]) for line in lines])
+        is_open = np.abs(rise) > 0.1
+
+        if below is not out and is_open.any():
+            tops = np.array([line[-1] if up > 0 else line[0] for line, up in zip(lines, rise)])[is_open]
+            tops *= 1.001 * out.r_cusp / np.linalg.norm(tops, axis=1, keepdims=True)
+            above = tracer.trace_xyz(tops, out.region2.unsigned())
+            is_open[is_open] = [np.linalg.norm(line, axis=1).max() > 0.9 * out.r_outer for line in above]
+
+        return np.where(is_open, np.sign(rise), 0)
 
     coarse, fine = np.linspace(-1, 1, 41), np.linspace(-1, 1, 161)
+
     y, x = np.meshgrid(coarse, coarse, indexing='ij')
-    polarity = polarity_at(y.ravel(), x.ravel()).reshape(x.shape)
+    polarity = np.zeros(x.shape)
+    needed = np.hypot(x, y) < 1.1
+    polarity[needed] = polarity_at(y[needed], x[needed])
     polarity = RegularGridInterpolator((coarse, coarse), polarity)
 
     y, x = np.meshgrid(fine, fine, indexing='ij')
@@ -462,6 +483,7 @@ def open_regions(period, out):
     polarity = RegularGridInterpolator((fine, fine), polarity)((north, west))
 
     br = br_on_disk(period)
+
     return np.where(on_disk, np.where(polarity * np.sign(br) > 0.5, np.sign(br), 0), np.nan)
 
 
