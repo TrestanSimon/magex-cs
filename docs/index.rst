@@ -11,3 +11,4 @@ Coronal magnetic field extrapolations with current sheets, built on
 
    api
    generated/gallery/index
+   whatsnew/index
