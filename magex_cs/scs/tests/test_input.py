@@ -12,15 +12,15 @@ R_CUSP, R_OUTER, NR = 2.5, 15.0, 60
 
 
 @pytest.mark.parametrize(('kwargs', 'match'), [
-    (dict(r_cusp=3, r_ss=2), 'Need 1 < r_cusp'),
-    (dict(r_cusp=0.5, r_ss=2), 'Need 1 < r_cusp'),
-    (dict(r_cusp=R_CUSP, r_ss=R_CUSP, r_outer=R_OUTER), 'r_cusp < r_ss'),
-    (dict(r_cusp=R_CUSP, r_ss=2.0, r_outer=R_OUTER), 'r_cusp < r_ss'),
-    (dict(r_cusp=R_CUSP, r_ss=R_OUTER + 1, r_outer=R_OUTER), 'r_cusp < r_ss'),
-    (dict(r_cusp=2, r_ss=5, a1=-1), 'a must be'),
-    (dict(r_cusp=2, r_ss=5, a2=-1), 'a must be'),
-    (dict(r_cusp=2, r_ss=5, cusp_fit='other'), 'cusp_fit'),
-    (dict(r_cusp=2, r_ss=5, nmax_cusp=90), 'nmax_cusp'),
+    (dict(r_cusp=3, r_ss2=2), 'Need 1 < r_cusp'),
+    (dict(r_cusp=0.5, r_ss2=2), 'Need 1 < r_cusp'),
+    (dict(r_cusp=R_CUSP, r_ss2=R_CUSP, r_outer=R_OUTER), 'r_cusp < r_ss2'),
+    (dict(r_cusp=R_CUSP, r_ss2=2.0, r_outer=R_OUTER), 'r_cusp < r_ss2'),
+    (dict(r_cusp=R_CUSP, r_ss2=R_OUTER + 1, r_outer=R_OUTER), 'r_cusp < r_ss2'),
+    (dict(r_cusp=2, r_ss2=5, a1=-1), 'a must be'),
+    (dict(r_cusp=2, r_ss2=5, a2=-1), 'a must be'),
+    (dict(r_cusp=2, r_ss2=5, cusp_fit='other'), 'cusp_fit'),
+    (dict(r_cusp=2, r_ss2=5, nmax_cusp=90), 'nmax_cusp'),
 ])
 def test_from_photosphere_validation(kwargs, match):
     with pytest.raises(ValueError, match=match):
@@ -74,7 +74,7 @@ def test_schatten_below_the_cusp_surface_is_the_potential_field():
 def test_csss_without_currents_is_schatten_with_a_source_surface():
     _same(
         scs_of('from_csss', 30, NR, R_CUSP, R_OUTER, 0.0),
-        scs_of('from_photosphere', 30, NR, R_CUSP, R_OUTER, r_ss=R_OUTER)
+        scs_of('from_photosphere', 30, NR, R_CUSP, R_OUTER, r_ss2=R_OUTER)
     )
 
 
@@ -84,7 +84,7 @@ def test_csss_is_the_schatten_procedure_on_the_inner_solution_with_currents():
     ref = scs.scs(scs.Input.from_csss(m, 30, R_CUSP, R_OUTER, a))
     nr_inner = max(int(np.ceil(30 * np.log(R_CUSP) / np.log(R_OUTER))), 2)
     inner = solve(m, nr_inner, R_CUSP, a)
-    out = scs.scs(scs.Input(inner, 30, r_outer=R_OUTER, r_ss=R_OUTER))
+    out = scs.scs(scs.Input(inner, 30, r_outer=R_OUTER, r_ss2=R_OUTER))
     assert out.a1 == out.a2 == a
     np.testing.assert_array_equal(out.bg.value, ref.bg.value)
 
@@ -103,7 +103,7 @@ def test_wsa_is_schatten_on_pfss_with_the_source_surface_at_the_cusp_surface():
 def test_a0_region2_is_wsa_scs():
     out = scs_of('from_csss', 20, NR, R_CUSP, R_OUTER, 0.0, cusp_fit='radial')
     reg2 = out.region2
-    ref = scs.scs(scs.Input.from_cusp_br(reg2.input_map, reg2.grid.nr, R_CUSP, R_OUTER, r_ss=R_OUTER))
+    ref = scs.scs(scs.Input.from_cusp_br(reg2.input_map, reg2.grid.nr, R_CUSP, R_OUTER, r_ss2=R_OUTER))
     np.testing.assert_allclose(
         reg2.bg.value, ref.bg.value,
         atol=1e-12

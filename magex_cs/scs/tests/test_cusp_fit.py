@@ -65,9 +65,9 @@ def test_vector_fit_boundary_without_a_source_surface_is_the_distant_one():
     rng = np.random.default_rng(1)
     b_top = rng.normal(size=(grid.nphi + 1, grid.ns + 1, 3))
     br_cusp = rng.normal(size=(grid.ns, grid.nphi))
-    kwargs = dict(grid=grid, a=0.5, nmax=10)
-    decaying = H.vector_fit_boundary(b_top, br_cusp, r_ss=None, **kwargs)
-    distant = H.vector_fit_boundary(b_top, br_cusp, r_ss=1e6, **kwargs)
+    kwargs = dict(grid=grid, a2=0.5, nmax=10)
+    decaying = H.vector_fit_boundary(b_top, br_cusp, r_ss2=None, **kwargs)
+    distant = H.vector_fit_boundary(b_top, br_cusp, r_ss2=1e6, **kwargs)
     np.testing.assert_allclose(decaying, distant, rtol=1e-9, atol=1e-12)
 
 

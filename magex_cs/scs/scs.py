@@ -30,7 +30,7 @@ def scs(input):
     a1, a2 = input.a1, input.a2
     meta = input.map.meta
     ns, nphi = input.map.data.shape
-    r_cusp, r_outer, r_ss = input.r_cusp, input.r_outer, input.r_ss
+    r_cusp, r_outer, r_ss2 = input.r_cusp, input.r_outer, input.r_ss2
     unit = inner.unit
 
     if inner.has_interior:
@@ -42,9 +42,9 @@ def scs(input):
 
     br_unsigned = None
     if input.cusp_fit == 'vector':
-        br_unsigned = vector_fit_boundary(b1[:, :, -1], br_cusp, grid2, a2, input.nmax_cusp, r_ss)
+        br_unsigned = vector_fit_boundary(b1[:, :, -1], br_cusp, grid2, a2, input.nmax_cusp, r_ss2)
 
-    b2, b2_unsigned, feet = reoriented_region(br_cusp, meta, grid2, a2, br_unsigned, r_ss)
+    b2, b2_unsigned, feet = reoriented_region(br_cusp, meta, grid2, a2, br_unsigned, r_ss2)
 
     cusp_map = sunpy.map.Map((br_cusp, meta.copy()))
     region2 = SheetOutput(b2, b2_unsigned, feet, grid2, cusp_map, unit=unit, a=a2)
@@ -60,4 +60,4 @@ def scs(input):
         b = b2
         region1 = None
 
-    return Output(b, grid, input.map, region1, region2, a1=a1, a2=a2, r_ss=r_ss, unit=unit)
+    return Output(b, grid, input.map, region1, region2, a1=a1, a2=a2, r_ss2=r_ss2, unit=unit)

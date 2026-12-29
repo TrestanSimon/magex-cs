@@ -27,7 +27,7 @@ def errors(a, fit, tilt):
             region = getattr(out, name)
             above = name == 'region2'
             expected, cos_psi, S = analytic.csss_on_grid(
-                region.grid, tilt, a, above_cusp=above, cusp_fit=fit, r_cusp=R_CUSP, r_ss=R_SS, nmax_cusp=NMAX
+                region.grid, tilt, a, above_cusp=above, cusp_fit=fit, r_cusp=R_CUSP, r_ss2=R_SS, nmax_cusp=NMAX
             )
             r = np.exp(region.grid.rg)[None, None, :] * np.ones_like(S)
             keep = (np.abs(S) < 0.95) & (np.abs(cos_psi) > 0.1)

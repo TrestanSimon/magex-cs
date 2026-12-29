@@ -31,18 +31,18 @@ class Output(RegionOutput):
     a1, a2 : float
         Current scale lengths above and below the cusp surface.
         (0 for a potential field).
-    r_ss : float
+    r_ss2 : float
         Source surface radius of the field above the cusp surface, or None if
         it decays to infinity.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, grid, input_map, region1, region2, a1, a2, r_ss=None, unit=None):
+    def __init__(self, b, grid, input_map, region1, region2, a1, a2, r_ss2=None, unit=None):
         super().__init__(b, grid, input_map, unit=unit)
         self.region1 = region1
         self.region2 = region2
         self.a1 = float(a1)
         self.a2 = float(a2)
-        self.r_ss = None if r_ss is None else float(r_ss)
+        self.r_ss2 = None if r_ss2 is None else float(r_ss2)
 
     @property
     def a(self):
@@ -105,7 +105,7 @@ class Output(RegionOutput):
         interior = np.s_[:-1, 1:-1]
         return {
             'parameters': {
-                'r_cusp': self.r_cusp, 'r_outer': self.r_outer, 'r_ss': self.r_ss, 'a1': self.a1, 'a2': self.a2,
+                'r_cusp': self.r_cusp, 'r_outer': self.r_outer, 'r_ss2': self.r_ss2, 'a1': self.a1, 'a2': self.a2,
             },
             'open_flux': float(open_flux),
             'net_flux_fraction': float(flux[0] / open_flux),
@@ -146,7 +146,7 @@ class Output(RegionOutput):
         """
         r = radius.to_value(u.R_sun)
         if r > self.r_outer:
-            if self.r_ss is None:
+            if self.r_ss2 is None:
                 raise ValueError(f"The domain ends at {self.r_outer} R_sun; there is no source surface from which to extend a radial field.")
             m = self.region2.br_map(self.r_outer * u.R_sun)
             out = sunpy.map.Map((m.data * (self.r_outer / r) ** 2, m.meta))

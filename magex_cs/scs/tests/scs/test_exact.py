@@ -77,17 +77,17 @@ def test_output_grid_samples_regions(case):
     assert max(rel) < 0.012
 
 
-@pytest.mark.parametrize('r_ss', [R_OUT, None], ids=['source-surface', 'infinity'])
-def test_matches_analytic_dipole_vector_fit(r_ss):
+@pytest.mark.parametrize('r_ss2', [R_OUT, None], ids=['source-surface', 'infinity'])
+def test_matches_analytic_dipole_vector_fit(r_ss2):
     tilt = 30
-    out = scs.scs(scs.Input.from_photosphere(dipole_map(tilt), NR, R_CUSP, R_OUT, nmax_cusp=30, r_ss=r_ss))
+    out = scs.scs(scs.Input.from_photosphere(dipole_map(tilt), NR, R_CUSP, R_OUT, nmax_cusp=30, r_ss2=r_ss2))
     for name, tol in (('region1', 0.012), ('region2', 0.012)):
         reg = getattr(out, name)
         expected, cos_psi, S = csss_on_grid(
             reg.grid, tilt, 0.0,
             above_cusp=name == 'region2',
             cusp_fit='vector',
-            r_ss=np.inf if r_ss is None else r_ss
+            r_ss2=np.inf if r_ss2 is None else r_ss2
         )
         keep = (np.abs(S) < 0.98) & (np.abs(cos_psi) > 0.05)
         got = reg.bg.value
@@ -102,7 +102,7 @@ def test_matches_analytic_dipole_vector_fit(r_ss):
 @pytest.fixture(scope='module', params=[0, 30], ids=['aligned', 'tilted30'])
 def cusp_br_case(request):
     tilt = request.param
-    out = scs.scs(scs.Input.from_cusp_br(dipole_map(tilt), NR_CUSP_BR, R_CUSP, R_OUTER, r_ss=R_OUTER))
+    out = scs.scs(scs.Input.from_cusp_br(dipole_map(tilt), NR_CUSP_BR, R_CUSP, R_OUTER, r_ss2=R_OUTER))
     unsigned, cos_psi, S = scs_on_grid(out.grid, tilt, signed=False)
     return tilt, out, unsigned, cos_psi, S
 
@@ -143,7 +143,7 @@ def test_outer_field_is_nearly_uniform(cusp_br_case):
 @pytest.mark.parametrize('tilt', [0, 30])
 def test_infinity_outer_matches_analytic(tilt):
     out = scs.scs(scs.Input.from_cusp_br(dipole_map(tilt), NR_CUSP_BR, R_CUSP, R_OUTER))
-    assert out.r_ss is None
+    assert out.r_ss2 is None
     expected, _, S = scs_on_grid(out.grid, tilt, signed=False, r_outer=np.inf)
     got = out.bg_unsigned.value
     keep = np.abs(S) < 0.98

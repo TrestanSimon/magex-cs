@@ -100,7 +100,7 @@ def dipole_scs_field(r, psi, r_cusp, r_outer, b0=1.0, lmax=120, a=0.0, coef=None
     return sign * br, sign * bpsi
 
 
-def vector_fit_coefficients(r_cusp, r_ss, a, nmax, b0=1.0):
+def vector_fit_coefficients(r_cusp, r_ss2, a, nmax, b0=1.0):
     """
     Legendre coefficients :math:`g_n` (``n <= nmax``) of :math:`B_r` just
     above the cusp surface for ``cusp_fit='vector'``.
@@ -118,20 +118,20 @@ def vector_fit_coefficients(r_cusp, r_ss, a, nmax, b0=1.0):
         integral = 2 * np.sum(w * t_c * (1 - mu**2) * (-dp))
         t[n] = (2 * n + 1) / (2 * n * (n + 1)) * integral
     n = np.arange(nmax + 1)
-    K = cusp_K(nmax, a, r_cusp, r_ss)
+    K = cusp_K(nmax, a, r_cusp, r_ss2)
     return (b - K * n * (n + 1) * t) / (1 + K**2 * n * (n + 1))
 
 
-def csss_dipole_field(r, psi, r_cusp, r_ss, a, b0=1.0, lmax=120, cusp_fit='radial', nmax_cusp=30):
+def csss_dipole_field(r, psi, r_cusp, r_ss2, a, b0=1.0, lmax=120, cusp_fit='radial', nmax_cusp=30):
     r = np.asarray(r, dtype=float)
     br_in, bpsi_in = decaying_dipole_field(r, psi, a, b0)
     b_cusp = b0 * (1 + a) / (r_cusp**2 * (r_cusp + a))
     coef = None
     if cusp_fit == 'vector':
-        coef = vector_fit_coefficients(r_cusp, r_ss, a, nmax_cusp, b0)
+        coef = vector_fit_coefficients(r_cusp, r_ss2, a, nmax_cusp, b0)
         lmax = nmax_cusp
     r_out = np.maximum(r, r_cusp)
-    br_out, bpsi_out = dipole_scs_field(r_out, psi, r_cusp, r_ss, b_cusp, lmax, a, coef)
+    br_out, bpsi_out = dipole_scs_field(r_out, psi, r_cusp, r_ss2, b_cusp, lmax, a, coef)
     below = r <= r_cusp
     return np.where(below, br_in, br_out), np.where(below, bpsi_in, bpsi_out)
 
@@ -186,9 +186,9 @@ def dipole_on_grid(grid, tilt_deg, field, r_factor=1.0):
     )
 
 
-def csss_on_grid(grid, tilt_deg, a, above_cusp=False, cusp_fit='radial', r_cusp=2.5, r_ss=15.0, nmax_cusp=30):
+def csss_on_grid(grid, tilt_deg, a, above_cusp=False, cusp_fit='radial', r_cusp=2.5, r_ss2=15.0, nmax_cusp=30):
     def field(r, psi):
-        return csss_dipole_field(r, psi, r_cusp, r_ss, a, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp)
+        return csss_dipole_field(r, psi, r_cusp, r_ss2, a, cusp_fit=cusp_fit, nmax_cusp=nmax_cusp)
     return dipole_on_grid(grid, tilt_deg, field, 1 + 1e-12 if above_cusp else 1.0)
 
 

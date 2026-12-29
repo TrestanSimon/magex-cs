@@ -22,11 +22,11 @@ def test_check_helpers():
     with pytest.raises(ValueError, match='a must be'):
         check_current_scale(-0.1)
     check_cusp_radius(2.0)
-    check_cusp_radius(2.0, 5.0, 'r_ss')
+    check_cusp_radius(2.0, 5.0, 'r_ss2')
     with pytest.raises(ValueError, match='r_cusp must be'):
         check_cusp_radius(1.0)
-    with pytest.raises(ValueError, match='r_cusp < r_ss'):
-        check_cusp_radius(6.0, 5.0, 'r_ss')
+    with pytest.raises(ValueError, match='r_cusp < r_ss2'):
+        check_cusp_radius(6.0, 5.0, 'r_ss2')
     check_cusp_fit('vector', 30, 180)
     check_cusp_fit('radial', 1000, 180)
     with pytest.raises(ValueError, match='cusp_fit'):

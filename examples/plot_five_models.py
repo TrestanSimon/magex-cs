@@ -103,7 +103,7 @@ def build_models(br):
             photosphere, nr=80, r_cusp=R_INTERFACE, r_outer=R_OUTER, r_ss1=R_SS_MCGREGOR,
             cusp_fit='radial')),
         'PFCS': scs.scs(scs.Input.from_schatten(photosphere, **grid, r_outer=R_OUTER)),
-        'CSSS': scs.scs(scs.Input.from_csss(photosphere, nr=80, r_cusp=R_CUSP_CSSS, r_ss=R_SS_CSSS, a=A)),
+        'CSSS': scs.scs(scs.Input.from_csss(photosphere, nr=80, r_cusp=R_CUSP_CSSS, r_ss2=R_SS_CSSS, a=A)),
     }
 
 
@@ -523,4 +523,5 @@ with plt.rc_context({'font.size': 14.5, 'axes.titlesize': 16, 'axes.labelsize': 
         fig.add_artist(Line2D([left, left, right, right], [0.925, 0.94, 0.94, 0.925], color='0.3', lw=1.5))
         fig.text((left + right) / 2, 0.95, packages, ha='center', va='bottom', fontsize=16)
 
+    plt.savefig('docs/images/five_models.png', dpi=150)
     plt.show()

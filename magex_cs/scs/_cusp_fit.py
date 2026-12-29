@@ -49,7 +49,7 @@ def _longitude_sums(f, pc, nmax):
 
 
 def fit_cusp_vector(br, bt, bp, sc, pc, nmax, K):
-    """
+    r"""
     Least-squares fit.
 
     Parameters
@@ -57,7 +57,7 @@ def fit_cusp_vector(br, bt, bp, sc, pc, nmax, K):
     br, bt, bp : numpy.ndarray
         Field on cell centers, shape ``(ns, nphi)``.
     sc, pc : numpy.ndarray
-        :math:`\\cos\theta` and :math:`\\phi` of the cell centers
+        :math:`\cos\theta` and :math:`\phi` of the cell centers
         (``pc`` equally spaced).
     nmax : int
         Must be less than ``nphi / 2``.
@@ -123,16 +123,16 @@ def harmonic_series(g, h, sc, pc):
     return fft.irfft(X, n=nphi, axis=-1)
 
 
-def cusp_K(nmax, a, r_cusp, r_ss):
+def cusp_K(nmax, a2, r_cusp, r_ss2):
     r"""
     :math:`K_n`.
     """
     n = np.arange(nmax + 1, dtype=float)
-    q = ((r_cusp + a) / (r_ss + a)) ** (2 * n + 1)
-    return (1 - q) * r_cusp / (r_cusp + a) / ((n + 1) + n * q)
+    q = ((r_cusp + a2) / (r_ss2 + a2)) ** (2 * n + 1)
+    return (1 - q) * r_cusp / (r_cusp + a2) / ((n + 1) + n * q)
 
 
-def vector_fit_boundary(b_top, br_cusp, grid, a, nmax, r_ss=None):
+def vector_fit_boundary(b_top, br_cusp, grid, a2, nmax, r_ss2=None):
     """
     B_r just above the cusp surface from a least-squares fit to the
     reoriented vector field just below it.
@@ -146,16 +146,16 @@ def vector_fit_boundary(b_top, br_cusp, grid, a, nmax, r_ss=None):
         :math:`B_r` on the cusp surface at the cell centers, ``(ns, nphi)``.
     grid : magex_cs.grid.RegionGrid
         The grid above the cusp surface (``r_inner`` is the cusp radius).
-    a : float
+    a2 : float
         Current scale length of the field above the cusp surface.
     nmax : int
-    r_ss : float, optional
+    r_ss2 : float, optional
         Source surface radius of the field above the cusp surface. Default: it
         decays to infinity.
     """
     bt = corners_to_centers(b_top[..., 1]).T
     bp = corners_to_centers(b_top[..., 0]).T
     flip = np.where(br_cusp < 0, -1.0, 1.0)
-    K = cusp_K(nmax, a, grid.r_inner, np.inf if r_ss is None else r_ss)
+    K = cusp_K(nmax, a2, grid.r_inner, np.inf if r_ss2 is None else r_ss2)
     g, h = fit_cusp_vector(flip * br_cusp, flip * bt, flip * bp, grid.sc, grid.pc, nmax, K)
     return harmonic_series(g, h, grid.sc, grid.pc)
