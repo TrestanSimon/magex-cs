@@ -349,37 +349,69 @@ STYLES = {
     -1:                 dict(c='tab:blue', lw=1.0, ls='-'),
     'streamer':         dict(c='0.2', lw=1.0, ls='-'),
     'pseudostreamer':   dict(c='tab:green', lw=1.0, ls='-'),
-    'highest':          dict(c='0.2', lw=1.4, ls=':'),
+    'highest':     dict(c='#5e0f8b', lw=1.4, ls='-'),
     'sheet':            dict(c='orange', lw=2),
     # Below have no corresponding entry in ``LABELS``
     'sheet contour':    dict(colors='orange', linewidths=2),
     'radial':           dict(ls='--'),  # radial open field
-    'solar radius outline': dict(color='0.4', lw=0.7),
-    'cusp surface outline': dict(color='0.7', lw=0.3),
+    ('surface', 1):     dict(color='#eda3a3'),  # color only
+    ('surface', -1):    dict(color='#a0c5e3'),  # color only
+    ('surface', 0):     dict(color='0.88'),  # color only
+    'limb':             dict(color='0.4', lw=0.7),
+    'cusp surface':     dict(color='0.5', lw=0.7, ls=':'),
+    'pil':              dict(c='k', lw=1),
+    'pil contour':      dict(colors='k', linewidths=1),
+    # Text and frames
+    'foreground':       dict(c='k'),
+    'background':       dict(c='w'),
+    'bracket':          dict(c='0.3', lw=1.5),
 }
+DARK_STYLE_OVERRIDES = {
+    1:                  dict(c='#ff6b64'),
+    -1:                 dict(c='#58a6e8'),
+    'streamer':         dict(c='0.6'),
+    'pseudostreamer':   dict(c='#6fbf6f'),
+    'highest':     dict(c='#b04dff'),
+    'sheet':            dict(),
+    # Below have no corresponding entry in ``LABELS``
+    'sheet contour':    dict(),
+    'radial':           dict(),  # radial open field
+    ('surface', 1):     dict(color='#8f3a3a'),  # color only
+    ('surface', -1):    dict(color='#2b5f8c'),  # color only
+    ('surface', 0):     dict(color='0.45'),  # color only
+    'limb':             dict(color='0.6'),
+    'cusp surface':     dict(color='0.75'),
+    'pil':              dict(c='w', lw=1),
+    'pil contour':      dict(colors='w', linewidths=1),
+    # Text and frames
+    'foreground':       dict(c='#e6edf3'),
+    'background':       dict(c='#0d1117'),
+    'bracket':          dict(c='0.7'),
+}
+DARK_STYLE = {key: STYLES[key] | override for key, override in DARK_STYLE_OVERRIDES.items()}
 
 
-def draw_lines(ax, out, loops, open_field, radius):
+def draw_lines(ax, out, loops, open_field, radius, styles=STYLES):
     if isinstance(out, scs.Output):
         for x, z, br_foot in signed_br_at_footpoints(out):
-            ax.contour(x, z, br_foot, levels=[0], **STYLES['sheet contour'])
+            ax.contour(x, z, br_foot, levels=[0], **styles['sheet contour'])
 
     for kind, line in loops:
-        ax.plot(*line, **STYLES[kind])
+        ax.plot(*line, **styles[kind])
 
     for polarity, (x, z) in open_field:
-        ax.plot(x, z, **STYLES[polarity])
+        ax.plot(x, z, **styles[polarity])
         if radius < 1.5 * R_PLOT:
             top = np.nanargmax(np.hypot(x, z))
-            ax.plot([x[top], 4 * x[top]], [z[top], 4 * z[top]], **(STYLES[polarity] | STYLES['radial']))
+            ax.plot([x[top], 4 * x[top]], [z[top], 4 * z[top]], **(styles[polarity] | styles['radial']))
 
     ax.add_patch(plt.Circle(
         (0, 0), 1,
-        fill=False, **STYLES['solar radius outline']
+        fill=False, **styles['limb']
     ))
     ax.add_patch(plt.Circle(
         (0, 0), getattr(out, 'r_cusp', R_CUSP),
-        fill=False, **STYLES['cusp surface outline'], zorder=0.5
+        fill=False, **styles['cusp surface'], zorder=0.5
     ))
 
     ax.set_xlim(-R_PLOT, R_PLOT)
@@ -394,13 +426,13 @@ def draw_figure(draw_disk, more_handles=()):
         for ax, (name, out) in zip(row, models[period].items()):
             draw_disk(ax, period, name)
             draw_lines(ax, out, *lines[period, name])
-        row[0].set_ylabel(f'{period}\nnorth ($R_\\odot$)')
+        row[0].set_ylabel(f'{period}\nnorth [$R_\\odot$]')
 
     for ax, name in zip(axs[0], TITLES):
         ax.set_title(TITLES[name])
 
     for ax in axs[1]:
-        ax.set_xlabel('west ($R_\\odot$)')
+        ax.set_xlabel('west [$R_\\odot$]')
 
     handles = [Line2D(
         [], [], **STYLES[key], label=label
@@ -434,13 +466,6 @@ draw_figure(draw_map)
 ###############################################################################
 # Open and closed regions
 # -----------------------
-REGIONS = {
-    1: '#eda3a3',
-    -1: '#a0c5e3',
-    0: '0.88',
-}
-PIL_STYLE = dict(color='k', lw=0.5)
-
 
 def br_on_disk(period):
     return RegularGridInterpolator(
@@ -493,20 +518,21 @@ regions = {
 }
 
 
-def draw_regions(ax, period, name):
+def draw_regions(ax, period, name, styles=STYLES):
     br = br_on_disk(period)
     ax.imshow(
         regions[period, name],
-        cmap=ListedColormap([REGIONS[k] for k in (-1, 0, 1)]), vmin=-1.5, vmax=1.5, interpolation='nearest', **DISK
+        cmap=ListedColormap([styles[('surface', k)]['color'] for k in (-1, 0, 1)]),
+        vmin=-1.5, vmax=1.5, interpolation='nearest', **DISK
     )
-    ax.contour(west, north, np.where(on_disk, br, np.nan), levels=[0], colors='k', linewidths=0.5)
+    ax.contour(west, north, np.where(on_disk, br, np.nan),  levels=[0], **styles['pil contour'])
 
 
 draw_figure(draw_regions, [
-    Patch(color=REGIONS[1], label='open region, outward'),
-    Patch(color=REGIONS[-1], label='open region, inward'),
-    Patch(color=REGIONS[0], label='closed region'),
-    Line2D([], [], **PIL_STYLE, label='polarity inversion line')
+    Patch(**STYLES[('surface', 1)], label='open region, outward'),
+    Patch(**STYLES[('surface', -1)], label='open region, inward'),
+    Patch(**STYLES[('surface', 0)], label='closed region'),
+    Line2D([], [], **STYLES['pil'], label='polarity inversion line')
 ])
 
 ###############################################################################
@@ -514,35 +540,47 @@ draw_figure(draw_regions, [
 # --------------
 SHORT_TITLES = ['PFSS', 'WSA', 'WSA + Interface', 'PFCS', 'CSSS']
 PACKAGES = [('sunkit-magex', 0, 0), ('sunkit-magex + magex-cs', 1, 4)]
-R_PLOT_SMALL = 4
+R_PLOT_SMALL = 5
+# sphinx_gallery_thumbnail_number = 4
 
 
-with plt.rc_context({'font.size': 14.5, 'axes.titlesize': 16, 'axes.labelsize': 17}):
-    fig, axs = plt.subplots(2, 5, figsize=(14, 7.6))
-    for row, period in zip(axs, maps):
-        for ax, (name, out) in zip(row, models[period].items()):
-            draw_regions(ax, period, name)
-            draw_lines(ax, out, *lines[period, name])
-            ax.set(xlim=(-R_PLOT_SMALL, R_PLOT_SMALL), ylim=(-R_PLOT_SMALL, R_PLOT_SMALL), xticks=[], yticks=[])
-        row[0].set_ylabel(period)
-    for ax, title in zip(axs[0], SHORT_TITLES):
-        ax.set_title(title)
+def compact_figure(styles=STYLES):
+    text = {'font.size': 14.5, 'axes.titlesize': 16, 'axes.labelsize': 17}
+    text |= {key: styles['foreground']['c'] for key in ('text.color', 'axes.labelcolor', 'axes.edgecolor')}
+    text |= {key: styles['background']['c'] for key in ('figure.facecolor', 'axes.facecolor')}
 
-    label_style = {label: STYLES[key] for key, label in LABELS.items()} | {
-        'cusp or source surface': STYLES['cusp surface outline'],
-        'polarity inversion line': PIL_STYLE,
-    }
-    fig.legend(handles=[
-        Line2D([], [], **(style | {'lw': style['lw'] * 2}), label=label)
-        for label, style in label_style.items()
-    ], loc='lower center', ncol=4, frameon=False, columnspacing=1.6)
+    with plt.rc_context(text):
+        fig, axs = plt.subplots(2, 5, figsize=(14, 7.6))
 
-    fig.tight_layout(rect=(0, 0.1, 1, 0.945), w_pad=0.4, h_pad=0.4)
-    fig.draw_without_rendering()
+        for row, period in zip(axs, maps):
+            for ax, (name, out) in zip(row, models[period].items()):
+                draw_regions(ax, period, name, styles=styles)
+                draw_lines(ax, out, *lines[period, name], styles=styles)
+                ax.set(xlim=(-R_PLOT_SMALL, R_PLOT_SMALL), ylim=(-R_PLOT_SMALL, R_PLOT_SMALL), xticks=[], yticks=[])
+            row[0].set_ylabel(period)
 
-    for packages, first, last in PACKAGES:
-        left, right = axs[0, first].get_position().x0, axs[0, last].get_position().x1
-        fig.add_artist(Line2D([left, left, right, right], [0.925, 0.94, 0.94, 0.925], color='0.3', lw=1.5))
-        fig.text((left + right) / 2, 0.95, packages, ha='center', va='bottom', fontsize=16)
+        for ax, title in zip(axs[0], SHORT_TITLES):
+            ax.set_title(title)
 
-    plt.show()
+        label_style = {label: styles[key] for key, label in LABELS.items()} | {
+            'cusp or source surface': styles['cusp surface'],
+            'polarity inversion line': styles['pil'],
+        }
+        handles = [
+            Line2D([], [], **(style | {'lw': style['lw'] * 2}), label=label)
+            for label, style in label_style.items()
+        ]
+        fig.legend(handles=handles, loc='lower center', ncol=4, frameon=False, columnspacing=1.6)
+
+        fig.tight_layout(rect=(0, 0.1, 1, 0.945), w_pad=0.4, h_pad=0.4)
+        fig.draw_without_rendering()
+
+        for packages, first, last in PACKAGES:
+            left, right = axs[0, first].get_position().x0, axs[0, last].get_position().x1
+            fig.add_artist(Line2D([left, left, right, right], [0.925, 0.94, 0.94, 0.925], **styles['bracket']))
+            fig.text((left + right) / 2, 0.95, packages, ha='center', va='bottom', fontsize=16)
+
+        plt.show()
+
+compact_figure(STYLES)
+compact_figure(DARK_STYLE)
