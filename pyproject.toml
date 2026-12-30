@@ -23,6 +23,7 @@ authors = [
 ]
 dependencies = [
   "sunkit-magex>=1.1",
+  "threadpoolctl>=3.2",
 ]
 dynamic = ["version"]
 
@@ -37,6 +38,7 @@ docs = [
   "sphinx",
   "sphinx-automodapi",
   "sphinx-changelog",
+  "sphinx-gallery>=0.15",
   "sunpy-sphinx-theme",
   "packaging",
 ]

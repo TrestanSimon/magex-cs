@@ -1,30 +1,14 @@
-**********************
-magex-cs Documentation
-**********************
+********
+magex-cs
+********
 
-This is the documentation for magex-cs.
+Coronal magnetic field extrapolations with current sheets, built on
+`sunkit-magex <https://github.com/sunpy/sunkit-magex>`__.
 
 .. toctree::
-   :maxdepth: 2
-   :caption: Contents:
+   :maxdepth: 1
+   :caption: Contents
 
+   api
+   generated/gallery/index
    whatsnew/index
-
-.. automodapi:: magex_cs.potential
-
-.. automodapi:: magex_cs.scs
-
-.. automodapi:: magex_cs.shell
-
-.. automodapi:: magex_cs.grid
-
-.. automodapi:: magex_cs.output
-
-.. automodapi:: magex_cs.tracing
-
-Indices and tables
-==================
-
-* :ref:`genindex`
-* :ref:`modindex`
-* :ref:`search`

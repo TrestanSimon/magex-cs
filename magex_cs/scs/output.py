@@ -5,35 +5,50 @@ import astropy.units as u
 import sunpy.map
 
 from magex_cs.diagnostics import divergence_error, shell_flux
-from magex_cs.output import SheetOutput, ShellOutput
+from magex_cs.output import RegionOutput
 from magex_cs.tracing import SCSTracer
 
-__all__ = ["ShellOutput", "SheetOutput", "Output"]
+__all__ = ["Output"]
 
 
-class Output(ShellOutput):
-    r"""
-    Output of the Schatten current sheet (SCS) model.
+class Output(RegionOutput):
+    """
+    Output of the Schatten current sheet model (`magex_cs.scs.scs`).
 
     Parameters
     ----------
     b : numpy.ndarray
-        Signed field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
-    b_unsigned : numpy.ndarray
-        The potential field of :math:`|B_r|` (before polarity is restored).
-    footpoints : numpy.ndarray
-        Unit vectors of each grid point's footpoint on the cusp surface, shape ``(nphi + 1, ns + 1, nr + 1, 3)``.
-    grid : magex_cs.grid.ShellGrid
+        Field on grid points, shape ``(nphi + 1, ns + 1, nr + 1, 3)``,
+        components (B_phi, B_theta, B_r).
+    grid : magex_cs.grid.RegionGrid
     input_map : sunpy.map.GenericMap
-        Cusp surface radial field.
+        Photospheric field.
+    region1 : magex_cs.output.RegionOutput
+        Region below the cusp surface.
+    region2 : magex_cs.output.SheetOutput
+        Region above the cusp surface. None if the model was built from the
+        cusp surface field alone.
+    a1, a2 : float
+        Current scale lengths above and below the cusp surface.
+        (0 for a potential field).
+    r_ss2 : float
+        Source surface radius of the field above the cusp surface, or None if
+        it decays to infinity.
     unit : astropy.units.Unit, optional
     """
-    def __init__(self, b, grid, input_map, region1, region2, a, unit=None, outer='radial'):
+    def __init__(self, b, grid, input_map, region1, region2, a1, a2, r_ss2=None, unit=None):
         super().__init__(b, grid, input_map, unit=unit)
         self.region1 = region1
         self.region2 = region2
-        self.a = a
-        self.outer = outer
+        self.a1 = float(a1)
+        self.a2 = float(a2)
+        self.r_ss2 = None if r_ss2 is None else float(r_ss2)
+
+    @property
+    def a(self):
+        if self.a1 != self.a2:
+            raise ValueError("a differs below and above the cusp surface: use a1 and a2.")
+        return self.a1
 
     def _default_tracer(self):
         return SCSTracer()
@@ -43,7 +58,7 @@ class Output(ShellOutput):
         return self.region2.grid.r_inner
 
     @property
-    def r_ss(self):
+    def r_outer(self):
         return self.grid.r_outer
 
     @property
@@ -59,6 +74,10 @@ class Output(ShellOutput):
 
     @property
     def footpoints(self):
+        """
+        Cusp-surface footpoints of the region above the cusp surface on
+        ``region2.grid``.
+        """
         return self.region2.footpoints
 
     def near_sheet_report(self, br_fraction=0.05):
@@ -86,7 +105,7 @@ class Output(ShellOutput):
         interior = np.s_[:-1, 1:-1]
         return {
             'parameters': {
-                'r_cusp': self.r_cusp, 'r_outer': self.r_ss, 'outer': self.outer, 'a': self.a
+                'r_cusp': self.r_cusp, 'r_outer': self.r_outer, 'r_ss2': self.r_ss2, 'a1': self.a1, 'a2': self.a2,
             },
             'open_flux': float(open_flux),
             'net_flux_fraction': float(flux[0] / open_flux),
@@ -101,6 +120,10 @@ class Output(ShellOutput):
         }
 
     def interface_current(self):
+        """
+        Jump in the tangential field across the cusp surface, as a map
+        in the units of the field.
+        """
         if self.region1 is None:
             raise ValueError("There is no field below the cusp surface in this model.")
         jump = self.region2.bg.value[:, :, 0, :2] - self.region1.bg.value[:, :, -1, :2]
@@ -110,16 +133,23 @@ class Output(ShellOutput):
 
     @property
     def cusp_surface_br(self):
+        """
+        :math:`B_r` on the cusp surface.
+        """
         return self.region2.br_map(self.r_cusp * u.R_sun)
 
     @u.quantity_input
     def br_map(self, radius: u.R_sun):
+        """
+        Radial field at ``radius``. Above the outer boundary the field is
+        radial with :math:`B_r \\propto r^{-2}` if there is a source surface.
+        """
         r = radius.to_value(u.R_sun)
-        if r > self.r_ss:
-            if self.outer == 'infinity':
-                raise ValueError(f"The domain ends at {self.r_ss} R_sun; there is no source surface from which to extend a radial field.")
-            m = self.region2.br_map(self.r_ss * u.R_sun)
-            out = sunpy.map.Map((m.data * (self.r_ss / r) ** 2, m.meta))
+        if r > self.r_outer:
+            if self.r_ss2 is None:
+                raise ValueError(f"The domain ends at {self.r_outer} R_sun; there is no source surface from which to extend a radial field.")
+            m = self.region2.br_map(self.r_outer * u.R_sun)
+            out = sunpy.map.Map((m.data * (self.r_outer / r) ** 2, m.meta))
             out.plot_settings = m.plot_settings
             return out
         if self.region1 is None:

@@ -5,6 +5,7 @@
 # http://www.sphinx-doc.org/en/master/config
 
 import datetime
+import os
 
 from packaging.version import Version
 
@@ -49,6 +50,7 @@ extensions = [
     "sphinx_automodapi.automodapi",
     "sphinx_automodapi.smart_resolver",
     "sphinx_changelog",
+    "sphinx_gallery.gen_gallery",
 ]
 
 # Add any paths that contain templates here, relative to this directory.
@@ -106,3 +108,19 @@ graphviz_dot_args = [
 autoclass_content = "both"
 
 # -- Other options ----------------------------------------------------------
+myst_heading_anchors = 3
+
+napoleon_google_docstring = False
+napoleon_numpy_docstring = True
+automodapi_toctreedirnm = "generated/api"
+automodsumm_inherited_members = False
+automodapi_inheritance_diagram = False
+
+
+sphinx_gallery_conf = {
+    "examples_dirs": "../examples",
+    "gallery_dirs": "generated/gallery",
+    "plot_gallery": not os.environ.get("SPHINX_NO_EXAMPLES"),
+    "download_all_examples": False,
+    "remove_config_comments": True,
+}
