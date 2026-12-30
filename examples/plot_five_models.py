@@ -9,6 +9,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from scipy.integrate import cumulative_trapezoid
 from scipy.interpolate import RegularGridInterpolator, interp1d
+from scipy.optimize import root
 from sunkit_magex import pfss
 
 import astropy.units as u
@@ -28,7 +29,7 @@ A, R_CUSP_CSSS, R_SS_CSSS = 0.2, 2.25, 5.0
 
 OBSERVER = 180  # observer longitude in degrees
 WEST, EAST = (OBSERVER + 90) % 360, (OBSERVER - 90) % 360  # limb longitudes
-N_OPEN = 72  # number of open field lines in each panel
+N_OPEN = 45  # number of open field lines in each panel
 
 TITLES = {
     'PFSS': 'PFSS \n(Schatten et al. 1969, Altschuler & Newkirk 1969)',
@@ -131,12 +132,11 @@ def trace(out, angle, radius):
     return out.trace(tracer_for(out), seeds)
 
 
-def on_the_sky(line):
+def on_the_sky(coords):
     """
-    Coordinates of `line` on the plane of the sky.
-    Points behind the Sun are NaN.
+    A line or a point as the observer sees it: distance to the west and to the north, in R_sun.
     """
-    x, y, z = line.coords.cartesian.xyz.to_value(u.R_sun)
+    x, y, z = coords.cartesian.xyz.to_value(u.R_sun)
     lon = np.deg2rad(OBSERVER)
     west, north, towards_observer = y * np.cos(lon) - x * np.sin(lon), z, x * np.cos(lon) + y * np.sin(lon)
     hidden = (np.hypot(west, north) < 1) & (towards_observer < 0)
@@ -193,6 +193,27 @@ def other_foot(line, angle, first):
     return first + (feet[np.argmax(distance)] - first) % 360
 
 
+def foot(line):
+    """
+    The end of a line that is closer to the Sun, in R_sun.
+    """
+    ends = line.coords.cartesian.xyz.to_value(u.R_sun)[:, [0, -1]]
+    return ends[:, np.argmin(np.linalg.norm(ends, axis=0))]
+
+
+def null_point(out, loop):
+    def point(xyz):
+        return SkyCoord(*np.reshape(xyz, (3, -1)) * u.R_sun, frame=out.coordinate_frame, representation_type='cartesian')
+
+    def field(xyz):
+        return out.get_bvec(point(xyz), out_type='cartesian').value
+
+    along = loop.coords.cartesian.xyz.to_value(u.R_sun)
+    along = along[:, np.linalg.norm(along, axis=0) > 1.05]
+    weakest = along[:, np.argmin(np.linalg.norm(field(along), axis=1))]
+    return point(root(lambda xyz: field(xyz)[0], weakest).x)
+
+
 def limb_loops(out):
     """
     The closed lines from the limb with the region type that they are in (streamer or pseudostreamer) and the highest
@@ -234,10 +255,12 @@ def limb_loops(out):
             start = np.interp(between[-1] * (np.arange(number) + 0.5) / number, between, feet)
             for angle, line in zip(start, trace(out, start, 1.01)):
                 if not any(low < other_foot(line, angle, edge[0]) < high for low, high in done):
-                    loops.append((kind, line))
+                    loops.append((kind, line.coords))
             done.append((ends[k], ends[k + 1]))
         pair = sorted(pair, key=height)
-        loops += [('highest', line) for line in (pair[1:] if kind == 'streamer' else pair)]
+        loops += [('highest', line.coords) for line in (pair[1:] if kind == 'streamer' else pair)]
+        if kind == 'pseudostreamer':
+            loops.append(('null', null_point(out, pair[1])))
         print(f'    {kind:15s} from {edge[0]:5.1f} to {edge[1] % 360:5.1f} degrees, highest loops at',
               ' and '.join(f'{height(line):.2f}' for line in pair), 'R_sun')
     return loops
@@ -295,7 +318,7 @@ def outer_region(out):
     return out.region2 if isinstance(out, scs.Output) else out
 
 
-def start_angles(out, radius):
+def open_line_angles(out, radius):
     region = outer_region(out)
     layer = np.argmin(np.abs(np.exp(region.grid.rg) - radius))
     angle, br = br_around(region, layer)
@@ -309,32 +332,56 @@ def start_angles(out, radius):
         ])
 
     first = np.arange(-89.5, 270, 3)
-    sign = outward(first, trace(out, first, radius))
+    around = trace(out, first, radius)
+    sign = outward(first, around)
     change = np.flatnonzero(sign != np.roll(sign, -1))
     sheets, _ = halve(
         out, radius, first[change], first[change] + 3,
         lambda start, lines: outward(start, lines) == sign[change], times=11
     )
 
-    ends = np.interp(np.append(sheets, sheets[0] + 360), angle, flux)
+    feet = np.array([foot(line) for line in around])
+    after = np.roll(feet, -1, axis=0)
+    is_open = np.array([line.polarity != 0 for line in around])
+    jump = np.flatnonzero((np.linalg.norm(after - feet, axis=1) > np.deg2rad(10)) & (sign == np.roll(sign, -1)) & is_open & np.roll(is_open, -1))
+
+    def same_side(_, lines):
+        new = np.array([foot(line) for line in lines]).reshape(-1, 3)
+        return np.linalg.norm(new - feet[jump], axis=1) < np.linalg.norm(new - after[jump], axis=1)
+
+    separatrices = halve(out, radius, first[jump], first[jump] + 3, same_side, times=16)[0] if len(jump) else []
+
+    borders = np.sort(np.append(sheets, separatrices))
+    ends = np.interp(np.append(borders, borders[0] + 360), angle, flux)
     starts = []
     for low, high in zip(ends[:-1], ends[1:]):
         number = max(1, round(N_OPEN * (high - low) / (ends[-1] - ends[0])))
         starts.append(np.interp(low + (high - low) * (np.arange(number) + 0.5) / number, flux, angle))
-    return np.concatenate(starts)
+    return np.concatenate(starts), separatrices
 
 
 def open_lines(out):
     radius = min(1.5 * R_PLOT, 0.999 * np.exp(outer_region(out).grid.rg[-1]))
-    return [(int(line.polarity), on_the_sky(line)) for line in trace(out, start_angles(out, radius), radius)
-            if line.polarity != 0], radius
+    angles, separatrices = open_line_angles(out, radius)
+    open_field = [
+        (int(line.polarity), on_the_sky(line.coords))
+        for line in trace(out, angles, radius) if line.polarity != 0
+    ]
+    between = [
+        on_the_sky(line.coords)
+        for line in trace(out, separatrices, radius)
+    ] if len(separatrices) else []
+
+    return open_field, between, radius
 
 
 lines = {}
 for period in maps:
     for name, out in models[period].items():
         print(f'{name}, {period}')
-        lines[period, name] = [(kind, on_the_sky(line)) for kind, line in limb_loops(out)], *open_lines(out)
+        loops = [(kind, on_the_sky(coords)) for kind, coords in limb_loops(out)]
+        open_field, between, radius = open_lines(out)
+        lines[period, name] = loops + [('highest', line) for line in between], open_field, radius
 
 LABELS = {
     1:                  'open field, outward',
@@ -342,17 +389,19 @@ LABELS = {
     'streamer':         'closed field, streamer',
     'pseudostreamer':   'closed field, pseudostreamer',
     'highest':          'separatrices',
+    'null':             'null point',
     'sheet':            'current sheet',
 }
 STYLES = {
-    1:                  dict(c='tab:red', lw=1.0, ls='-'),
-    -1:                 dict(c='tab:blue', lw=1.0, ls='-'),
-    'streamer':         dict(c='0.2', lw=1.0, ls='-'),
-    'pseudostreamer':   dict(c='tab:green', lw=1.0, ls='-'),
-    'highest':     dict(c='#5e0f8b', lw=1.4, ls='-'),
-    'sheet':            dict(c='orange', lw=2),
+    1:                  dict(c='tab:red', lw=1.5, ls='-'),
+    -1:                 dict(c='tab:blue', lw=1.5, ls='-'),
+    'streamer':         dict(c='0.2', lw=1.5, ls='-'),
+    'pseudostreamer':   dict(c='tab:green', lw=1.5, ls='-'),
+    'highest':          dict(c='#5e0f8b', lw=1.5, ls='-'),
+    'null':             dict(c='#5e0f8b', markerfacecolor='w', lw=0, ls='none', marker='o', markersize=5, markeredgewidth=1.4),
+    'sheet':            dict(c='orange', lw=3),
     # Below have no corresponding entry in ``LABELS``
-    'sheet contour':    dict(colors='orange', linewidths=2),
+    'sheet contour':    dict(colors='orange', linewidths=3),
     'radial':           dict(ls='--'),  # radial open field
     ('surface', 1):     dict(color='#eda3a3'),  # color only
     ('surface', -1):    dict(color='#a0c5e3'),  # color only
@@ -369,20 +418,21 @@ STYLES = {
 DARK_STYLE_OVERRIDES = {
     1:                  dict(c='#ff6b64'),
     -1:                 dict(c='#58a6e8'),
-    'streamer':         dict(c='0.6'),
-    'pseudostreamer':   dict(c='#6fbf6f'),
-    'highest':     dict(c='#b04dff'),
+    'streamer':         dict(c='0.7'),
+    'pseudostreamer':   dict(c='#86d086'),
+    'highest':          dict(c='#b04dff'),
     'sheet':            dict(),
     # Below have no corresponding entry in ``LABELS``
     'sheet contour':    dict(),
     'radial':           dict(),  # radial open field
-    ('surface', 1):     dict(color='#8f3a3a'),  # color only
-    ('surface', -1):    dict(color='#2b5f8c'),  # color only
+    ('surface', 1):     dict(color='#a34444'),  # color only
+    ('surface', -1):    dict(color='#336fa3'),  # color only
     ('surface', 0):     dict(color='0.45'),  # color only
     'limb':             dict(color='0.6'),
     'cusp surface':     dict(color='0.75'),
     'pil':              dict(c='w', lw=1),
     'pil contour':      dict(colors='w', linewidths=1),
+    'null':             dict(c='#b04dff', markerfacecolor='#0d1117'),
     # Text and frames
     'foreground':       dict(c='#e6edf3'),
     'background':       dict(c='#0d1117'),
@@ -391,19 +441,32 @@ DARK_STYLE_OVERRIDES = {
 DARK_STYLE = {key: STYLES[key] | override for key, override in DARK_STYLE_OVERRIDES.items()}
 
 
+def draw_line(ax, x, z, radius, style_kind, style_radial):
+    ax.plot(x, z, **style_kind)
+    top = np.nanargmax(np.hypot(x, z))
+    if radius < 1.5 * R_PLOT and top in (0, len(x) - 1):
+        ax.plot([x[top], 4 * x[top]], [z[top], 4 * z[top]], **(style_kind | style_radial))
+
+
 def draw_lines(ax, out, loops, open_field, radius, styles=STYLES):
     if isinstance(out, scs.Output):
         for x, z, br_foot in signed_br_at_footpoints(out):
             ax.contour(x, z, br_foot, levels=[0], **styles['sheet contour'])
+    else:
+        angle, br = br_around(out, -1)
+        k = np.flatnonzero(br[:-1] * br[1:] < 0)
+        zero = np.deg2rad(angle[k] + (angle[k + 1] - angle[k]) * br[k] / (br[k] - br[k + 1]))
+        ends = np.outer([radius, 4 * radius], np.cos(zero)), np.outer([radius, 4 * radius], np.sin(zero))
+        ax.plot(*ends, **(styles['highest'] | styles['radial']))
 
     for kind, line in loops:
-        ax.plot(*line, **styles[kind])
+        if kind == 'null':
+            ax.plot(*line, zorder=3, **styles['null'])
+        else:
+            draw_line(ax, *line, radius, styles[kind], styles['radial'])
 
-    for polarity, (x, z) in open_field:
-        ax.plot(x, z, **styles[polarity])
-        if radius < 1.5 * R_PLOT:
-            top = np.nanargmax(np.hypot(x, z))
-            ax.plot([x[top], 4 * x[top]], [z[top], 4 * z[top]], **(styles[polarity] | styles['radial']))
+    for polarity, line in open_field:
+        draw_line(ax, *line, radius, styles[polarity], styles['radial'])
 
     ax.add_patch(plt.Circle(
         (0, 0), 1,
@@ -419,7 +482,7 @@ def draw_lines(ax, out, loops, open_field, radius, styles=STYLES):
     ax.set_aspect('equal')
 
 
-def draw_figure(draw_disk, more_handles=()):
+def draw_figure(draw_disk, more_handles=(), styles=STYLES):
     fig, axs = plt.subplots(2, 5, figsize=(20, 9.2), sharex=True, sharey=True)
 
     for row, period in zip(axs, maps):
@@ -435,9 +498,11 @@ def draw_figure(draw_disk, more_handles=()):
         ax.set_xlabel('west [$R_\\odot$]')
 
     handles = [Line2D(
-        [], [], **STYLES[key], label=label
+        [], [], **styles[key], label=label
     ) for key, label in LABELS.items()]
-    fig.legend(handles=handles, loc='lower center', ncol=6, frameon=False)
+
+    fig.legend(handles=handles, loc='lower center', ncol=7, frameon=False)
+
     if more_handles:
         fig.legend(handles=more_handles, loc='lower center', bbox_to_anchor=(0.5, 0.025), ncol=4, frameon=False)
 
@@ -540,7 +605,7 @@ draw_figure(draw_regions, [
 # --------------
 SHORT_TITLES = ['PFSS', 'WSA', 'WSA + Interface', 'PFCS', 'CSSS']
 PACKAGES = [('sunkit-magex', 0, 0), ('sunkit-magex + magex-cs', 1, 4)]
-R_PLOT_SMALL = 5
+R_PLOT_SMALL = 4
 # sphinx_gallery_thumbnail_number = 4
 
 
@@ -564,7 +629,6 @@ def compact_figure(styles=STYLES):
 
         label_style = {label: styles[key] for key, label in LABELS.items()} | {
             'cusp or source surface': styles['cusp surface'],
-            'polarity inversion line': styles['pil'],
         }
         handles = [
             Line2D([], [], **(style | {'lw': style['lw'] * 2}), label=label)
